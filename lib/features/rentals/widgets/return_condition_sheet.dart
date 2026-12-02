@@ -19,17 +19,30 @@ import '../utils/late_fee_calculator.dart';
 
 /// Opens the return checklist for [rental].
 /// Resolves the settled [LateFeeResult] when the return is confirmed.
+///
+/// [byVendor] switches the copy to the vendor hand-over inspection
+/// ("Terima & Periksa Alat"); the checklist, photo proof, late-fee settlement
+/// and stock restore are identical for both roles.
 Future<LateFeeResult?> showReturnConditionSheet(
   BuildContext context,
-  RentalModel rental,
-) {
-  return showAppSheet<LateFeeResult>(context, ReturnConditionSheet(rental: rental));
+  RentalModel rental, {
+  bool byVendor = false,
+}) {
+  return showAppSheet<LateFeeResult>(
+    context,
+    ReturnConditionSheet(rental: rental, byVendor: byVendor),
+  );
 }
 
 class ReturnConditionSheet extends StatefulWidget {
-  const ReturnConditionSheet({super.key, required this.rental});
+  const ReturnConditionSheet({
+    super.key,
+    required this.rental,
+    this.byVendor = false,
+  });
 
   final RentalModel rental;
+  final bool byVendor;
 
   @override
   State<ReturnConditionSheet> createState() => _ReturnConditionSheetState();
@@ -100,13 +113,28 @@ class _ReturnConditionSheetState extends State<ReturnConditionSheet> {
     );
 
     return SheetShell(
-      title: rental.gearTitle,
-      subtitle: 'Penyewa ${rental.renterName} · '
-          '${DateHelpers.statusInfo(status).label.toLowerCase()}',
+      title: widget.byVendor ? 'Terima & Periksa Alat' : rental.gearTitle,
+      subtitle: widget.byVendor
+          ? 'Inspeksi pengembalian · penyewa ${rental.renterName}'
+          : 'Penyewa ${rental.renterName} · '
+              '${DateHelpers.statusInfo(status).label.toLowerCase()}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
+          if (widget.byVendor) ...<Widget>[
+            Text(
+              'Periksa kelengkapan dan kondisi fisik ${rental.gearTitle} '
+              'sebelum diterima. Denda keterlambatan otomatis dipotong '
+              'dari deposit.',
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.4,
+                color: AppColors.mute,
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -163,7 +191,9 @@ class _ReturnConditionSheetState extends State<ReturnConditionSheet> {
           _LateFeePanel(fee: fee, pricePerDay: _pricePerDay),
           const SizedBox(height: 18),
           PrimaryButton(
-            label: 'Konfirmasi pengembalian',
+            label: widget.byVendor
+                ? 'Terima alat & selesaikan'
+                : 'Konfirmasi pengembalian',
             isLoading: _saving,
             onPressed: _saving ? null : _confirm,
           ),

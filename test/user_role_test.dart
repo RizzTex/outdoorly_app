@@ -129,7 +129,8 @@ void main() {
 
       await tester.tap(find.text('Sewaan'));
       await tester.pumpAndSettle();
-      expect(find.text('Sewaan'), findsWidgets); // header title + dock label
+      expect(find.text('Sewaan'), findsWidgets); // dock label
+      expect(find.text('Sewaan Saya'), findsOneWidget); // customer header
       expect(find.text('Aktif (3)'), findsOneWidget);
       expect(find.text('Selesai (7)'), findsOneWidget);
       expect(find.text('+ Sewa'), findsNothing);
@@ -138,6 +139,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Pengingat kembali'), findsOneWidget);
       expect(find.text('Tambah'), findsNothing);
+    });
+
+    testWidgets('rentals header & card actions follow the active role', (
+      WidgetTester tester,
+    ) async {
+      final UserRoleProvider role = UserRoleProvider();
+      await tester.pumpWidget(buildHarness(role: role));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Sewaan'));
+      await tester.pumpAndSettle();
+
+      // Customer copy.
+      expect(find.text('Sewaan Saya'), findsOneWidget);
+      expect(find.text('Daftar Transaksi Masuk'), findsNothing);
+      expect(find.text('Kembalikan alat'), findsWidgets);
+      expect(find.text('Tiket QR'), findsWidgets);
+      expect(find.text('WA Admin'), findsWidgets);
+      expect(find.text('Terima & Periksa Alat'), findsNothing);
+      expect(find.text('WA Penyewa'), findsNothing);
+
+      // Vendor copy, switched live (no restart).
+      role.switchRole(UserRole.vendor);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Daftar Transaksi Masuk'), findsOneWidget);
+      expect(find.text('Sewaan Saya'), findsNothing);
+      expect(find.text('Terima & Periksa Alat'), findsWidgets);
+      expect(find.text('Cek Tiket QR'), findsWidgets);
+      expect(find.text('WA Penyewa'), findsWidgets);
+      expect(find.text('Kembalikan alat'), findsNothing);
     });
   });
 }

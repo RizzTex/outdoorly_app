@@ -9,18 +9,27 @@ import '../models/rental_model.dart';
 import '../utils/qr_ticket_payload.dart';
 
 /// Shows the digital pickup ticket (QR + order summary) as a dialog.
-Future<void> showQrTicketDialog(BuildContext context, RentalModel rental) {
+///
+/// Customers show it at pick-up / drop-off; vendors open it to verify the
+/// ticket the renter presents ([byVendor] swaps the copy).
+Future<void> showQrTicketDialog(
+  BuildContext context,
+  RentalModel rental, {
+  bool byVendor = false,
+}) {
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0x990B2B2E),
-    builder: (BuildContext context) => _QrTicketDialog(rental: rental),
+    builder: (BuildContext context) =>
+        _QrTicketDialog(rental: rental, byVendor: byVendor),
   );
 }
 
 class _QrTicketDialog extends StatelessWidget {
-  const _QrTicketDialog({required this.rental});
+  const _QrTicketDialog({required this.rental, this.byVendor = false});
 
   final RentalModel rental;
+  final bool byVendor;
 
   @override
   Widget build(BuildContext context) {
@@ -45,10 +54,10 @@ class _QrTicketDialog extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Tiket QR pengambilan',
-                    style: TextStyle(
+                    byVendor ? 'Cek Tiket QR Penyewa' : 'Tiket QR pengambilan',
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
                       color: AppColors.ink,
@@ -65,11 +74,13 @@ class _QrTicketDialog extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Tunjukkan QR ini ke admin saat ambil & kembali alat.',
-                style: TextStyle(fontSize: 11.5, color: AppColors.mute),
+                byVendor
+                    ? 'Cocokkan QR ini dengan tiket yang ditunjukkan penyewa.'
+                    : 'Tunjukkan QR ini ke admin saat ambil & kembali alat.',
+                style: const TextStyle(fontSize: 11.5, color: AppColors.mute),
               ),
             ),
             const SizedBox(height: 16),
@@ -106,7 +117,7 @@ class _QrTicketDialog extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             PrimaryButton(
-              label: 'Tutup tiket',
+              label: byVendor ? 'Selesai cek' : 'Tutup tiket',
               onPressed: () => Navigator.of(context).pop(),
             ),
           ],
