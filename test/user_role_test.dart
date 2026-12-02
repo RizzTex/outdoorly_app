@@ -77,10 +77,15 @@ void main() {
       await tester.pumpWidget(buildHarness());
       await tester.pumpAndSettle();
 
-      // Catalog header + dashboard quick action.
-      expect(find.text('Stok baru'), findsNothing);
-      expect(find.text('Tambah stok alat'), findsNothing);
+      // Dashboard quick actions on the visible tab.
       expect(find.text('Sewa alat'), findsOneWidget);
+      expect(find.text('Tambah stok alat'), findsNothing);
+
+      // Catalog header.
+      await tester.tap(find.text('Katalog'));
+      await tester.pumpAndSettle();
+      expect(find.text('Katalog alat'), findsOneWidget);
+      expect(find.text('Stok baru'), findsNothing);
     });
 
     testWidgets('profile sheet switches the role live, without restart', (
@@ -102,15 +107,37 @@ void main() {
 
       await tester.tap(find.text('Penyedia Sewaan'));
       await tester.pumpAndSettle();
-
       expect(role.isVendor, isTrue);
 
-      await tester.tap(find.text('Selesai'));
+      // Close through the sheet's close button (always reachable).
+      await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
 
       // Same widget tree, no restart: vendor actions are now on screen.
-      expect(find.text('Stok baru'), findsOneWidget);
       expect(find.text('Tambah stok alat'), findsOneWidget);
+
+      await tester.tap(find.text('Katalog'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stok baru'), findsOneWidget);
+    });
+
+    testWidgets('Sewaan & Pengingat headers have no redundant add buttons', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildHarness());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Sewaan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sewaan'), findsWidgets); // header title + dock label
+      expect(find.text('Aktif (3)'), findsOneWidget);
+      expect(find.text('Selesai (7)'), findsOneWidget);
+      expect(find.text('+ Sewa'), findsNothing);
+
+      await tester.tap(find.text('Pengingat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pengingat kembali'), findsOneWidget);
+      expect(find.text('Tambah'), findsNothing);
     });
   });
 }

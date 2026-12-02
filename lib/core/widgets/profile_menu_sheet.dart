@@ -55,8 +55,7 @@ class ProfileMenuSheet extends StatelessWidget {
                   icon: Icons.person_outline_rounded,
                   label: 'Pelanggan',
                   selected: roles.isCustomer,
-                  onTap: () =>
-                      roles.switchRole(UserRole.customer),
+                  onTap: () => roles.switchRole(UserRole.customer),
                 ),
               ),
               const SizedBox(width: 10),

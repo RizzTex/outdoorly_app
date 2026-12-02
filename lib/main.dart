@@ -256,7 +256,7 @@ class _ProfileButton extends StatelessWidget {
                 color: AppColors.primaryTeal,
               ),
               Positioned(
-                right: -14,
+                right: -8,
                 top: -8,
                 child: Container(
                   width: 9,
