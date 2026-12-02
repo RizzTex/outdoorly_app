@@ -48,10 +48,12 @@ class RentalCard extends StatelessWidget {
     );
     final RentalStatusInfo info = DateHelpers.statusInfo(status);
     final bool isReturned = rental.isReturned;
-    final File? before =
-        FileStorageService.instance.fileIfExists(rental.conditionPhotoBefore);
-    final File? after =
-        FileStorageService.instance.fileIfExists(rental.conditionPhotoAfter);
+    final File? before = FileStorageService.instance.fileIfExists(
+      rental.conditionPhotoBefore,
+    );
+    final File? after = FileStorageService.instance.fileIfExists(
+      rental.conditionPhotoAfter,
+    );
 
     return NeumorphicCard(
       child: Column(
@@ -115,7 +117,9 @@ class RentalCard extends StatelessWidget {
           Row(
             children: <Widget>[
               Text(
-                '${rental.durationDays} hari',
+                rental.quantity > 1
+                    ? '${rental.quantity} unit · ${rental.durationDays} hari'
+                    : '${rental.durationDays} hari',
                 style: const TextStyle(fontSize: 11.5, color: AppColors.mute),
               ),
               const Spacer(),
@@ -196,8 +200,7 @@ class RentalCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: PrimaryButton(
-                label:
-                    isVendor ? 'Terima & Periksa Alat' : 'Kembalikan alat',
+                label: isVendor ? 'Terima & Periksa Alat' : 'Kembalikan alat',
                 icon: isVendor
                     ? Icons.fact_check_outlined
                     : Icons.assignment_return_outlined,

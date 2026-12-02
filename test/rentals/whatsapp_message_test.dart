@@ -6,6 +6,7 @@ import 'package:outdoorly_app/features/rentals/utils/whatsapp_launcher.dart';
 RentalModel buildRental({
   String phone = '6281234567890',
   DateTime? endDate,
+  int quantity = 1,
 }) {
   final DateTime start = DateTime(2026, 12, 1);
   return RentalModel(
@@ -20,6 +21,7 @@ RentalModel buildRental({
     pricePerDay: 35000,
     totalPrice: 120000,
     depositFee: 50000,
+    quantity: quantity,
     status: RentalModel.statusActive,
   );
 }
@@ -35,6 +37,16 @@ void main() {
           isTrue);
       expect(message.contains('(2 Hari)'), isTrue);
       expect(message.contains('*Total Bayar (QRIS):* Rp 120.000'), isTrue);
+    });
+
+    test('message mentions how many units are rented', () {
+      final String message =
+          WhatsAppLauncher.buildMessage(buildRental(quantity: 3));
+
+      expect(
+        message.contains('*Barang:* Tenda Dome Kapasitas 4 Orang (3 unit)'),
+        isTrue,
+      );
     });
 
     test('deep link targets wa.me with an encoded text parameter', () {

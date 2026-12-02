@@ -10,11 +10,12 @@ class QrTicketPayload {
   const QrTicketPayload._();
 
   static Map<String, String> toMap(RentalModel rental) => <String, String>{
-        'orderId': rental.id,
-        'renter': rental.renterName,
-        'gear': rental.gearTitle,
-        'status': rental.status,
-      };
+    'orderId': rental.id,
+    'renter': rental.renterName,
+    'gear': rental.gearTitle,
+    'quantity': '${rental.quantity}',
+    'status': rental.status,
+  };
 
   static String encode(RentalModel rental) => jsonEncode(toMap(rental));
 }

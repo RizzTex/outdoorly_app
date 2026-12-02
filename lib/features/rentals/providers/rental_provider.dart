@@ -24,10 +24,10 @@ class RentalProvider extends ChangeNotifier {
     required GearProvider gearCatalog,
     required ReminderProvider reminders,
     Random? random,
-  })  : _box = hiveBox,
-        _gearProvider = gearCatalog,
-        _reminderProvider = reminders,
-        _random = random ?? Random() {
+  }) : _box = hiveBox,
+       _gearProvider = gearCatalog,
+       _reminderProvider = reminders,
+       _random = random ?? Random() {
     _load();
   }
 
@@ -49,18 +49,18 @@ class RentalProvider extends ChangeNotifier {
   /// Paid rentals that have not come back yet, nearest end date first.
   List<RentalModel> get activeRentals {
     final List<RentalModel> list =
-        _rentals.where((RentalModel r) => r.isOpen).toList()
-          ..sort((RentalModel a, RentalModel b) =>
-              a.endDate.compareTo(b.endDate));
+        _rentals.where((RentalModel r) => r.isOpen).toList()..sort(
+          (RentalModel a, RentalModel b) => a.endDate.compareTo(b.endDate),
+        );
     return List<RentalModel>.unmodifiable(list);
   }
 
   /// Finished = returned, newest first.
   List<RentalModel> get history {
     final List<RentalModel> list =
-        _rentals.where((RentalModel r) => r.isReturned).toList()
-          ..sort((RentalModel a, RentalModel b) =>
-              b.endDate.compareTo(a.endDate));
+        _rentals.where((RentalModel r) => r.isReturned).toList()..sort(
+          (RentalModel a, RentalModel b) => b.endDate.compareTo(a.endDate),
+        );
     return List<RentalModel>.unmodifiable(list);
   }
 
@@ -100,7 +100,8 @@ class RentalProvider extends ChangeNotifier {
   Map<String, int> get categoryCounts {
     final Map<String, int> counts = <String, int>{};
     for (final RentalModel rental in _rentals) {
-      final String category = _gearProvider.byId(rental.gearId)?.category ??
+      final String category =
+          _gearProvider.byId(rental.gearId)?.category ??
           _gearProvider.categoryOfTitle(rental.gearTitle);
       counts[category] = (counts[category] ?? 0) + 1;
     }
@@ -126,6 +127,10 @@ class RentalProvider extends ChangeNotifier {
 
   /// Builds (and remembers) a `pending_payment` order.
   ///
+  /// [quantity] is the number of units rented in one transaction: the rental
+  /// subtotal is multiplied by it, the deposit is charged per unit and
+  /// [confirmPayment] deducts that many units from the stock.
+  ///
   /// Nothing is persisted and no stock is reserved yet — [confirmPayment] does
   /// that once the simulated QRIS payment succeeds.
   /// Returns `null` on success or a user-facing validation message.
@@ -135,6 +140,7 @@ class RentalProvider extends ChangeNotifier {
     required String renterPhone,
     required DateTime startDate,
     required DateTime endDate,
+    int quantity = 1,
     String? conditionPhotoBefore,
   }) async {
     final String name = renterName.trim();
@@ -142,6 +148,8 @@ class RentalProvider extends ChangeNotifier {
 
     final String? phone = PhoneHelper.normalize(renterPhone);
     if (phone == null) return 'Nomor WhatsApp tidak valid';
+
+    if (quantity < 1) return 'Jumlah unit minimal 1';
 
     final GearModel latest = _gearProvider.byId(gear.id) ?? gear;
     // Check both the caller's snapshot (validated in the sheet) and the latest
@@ -152,6 +160,7 @@ class RentalProvider extends ChangeNotifier {
         !latest.isAvailable) {
       return 'Stok alat ini sedang tidak tersedia';
     }
+    if (quantity > latest.stock) return 'Stok tersisa ${latest.stock} unit';
 
     final DateTime start = DateHelpers.toDateOnly(startDate);
     final DateTime end = DateHelpers.toDateOnly(endDate);
@@ -164,6 +173,7 @@ class RentalProvider extends ChangeNotifier {
       pricePerDay: latest.pricePerDay,
       durationDays: days,
       depositFee: latest.depositFee,
+      quantity: quantity,
     );
 
     final RentalModel order = RentalModel(
@@ -177,11 +187,14 @@ class RentalProvider extends ChangeNotifier {
       durationDays: days,
       pricePerDay: latest.pricePerDay,
       totalPrice: pricing.total,
-      depositFee: latest.depositFee,
+      // Stored per order (units × catalog deposit) so the refund maths and the
+      // "Deposit Rp …" labels keep working for multi-unit rentals.
+      depositFee: pricing.depositTotal,
       discountAmount: pricing.discountAmount,
       lateFee: 0,
       status: RentalModel.statusPendingPayment,
       conditionPhotoBefore: conditionPhotoBefore,
+      quantity: quantity,
     );
 
     _draft = order;
@@ -198,11 +211,15 @@ class RentalProvider extends ChangeNotifier {
       return 'Pesanan tidak ditemukan';
     }
 
-    final GearModel? gear = _gearProvider.byId(pending.gearId) ??
+    final GearModel? gear =
+        _gearProvider.byId(pending.gearId) ??
         _gearProvider.byTitle(pending.gearTitle);
     if (gear == null) return 'Alat tidak ditemukan di katalog';
     if (gear.stock < 1 || !gear.isAvailable) {
       return 'Stok alat ini sudah habis';
+    }
+    if (gear.stock < pending.quantity) {
+      return 'Stok tidak cukup untuk ${pending.quantity} unit';
     }
 
     final RentalModel order = pending.copyWith(
@@ -214,7 +231,7 @@ class RentalProvider extends ChangeNotifier {
     _draft = null;
 
     await _persist(order);
-    await _gearProvider.adjustStock(gear, -1);
+    await _gearProvider.adjustStock(gear, -order.quantity);
     await _reminderProvider.addReminderForRental(
       rentalId: order.id,
       gearTitle: order.gearTitle,
@@ -240,15 +257,16 @@ class RentalProvider extends ChangeNotifier {
     required String conditionPhotoAfter,
     DateTime? returnedAt,
   }) async {
-    final int index =
-        _rentals.indexWhere((RentalModel r) => r.id == rental.id);
+    final int index = _rentals.indexWhere((RentalModel r) => r.id == rental.id);
     if (index == -1) return null;
 
     final RentalModel current = _rentals[index];
-    final GearModel? gear = _gearProvider.byId(current.gearId) ??
+    final GearModel? gear =
+        _gearProvider.byId(current.gearId) ??
         _gearProvider.byTitle(current.gearTitle);
-    final double pricePerDay =
-        current.pricePerDay > 0 ? current.pricePerDay : (gear?.pricePerDay ?? 0);
+    final double pricePerDay = current.pricePerDay > 0
+        ? current.pricePerDay
+        : (gear?.pricePerDay ?? 0);
 
     final LateFeeResult fee = LateFeeCalculator.compute(
       endDate: current.endDate,
@@ -266,7 +284,9 @@ class RentalProvider extends ChangeNotifier {
 
     await _persist(updated);
     if (gear != null) {
-      await _gearProvider.adjustStock(gear, 1);
+      // Hand back every unit of this order, not just one.
+      final int units = updated.quantity < 1 ? 1 : updated.quantity;
+      await _gearProvider.adjustStock(gear, units);
     }
     await _reminderProvider.deactivateForRental(updated.id);
 
@@ -351,16 +371,136 @@ class RentalProvider extends ChangeNotifier {
     }
 
     return <RentalModel>[
-      build(id: 'rent_101', renter: 'Rama', phone: '6281200000101', gearId: 'gear_001', gearTitle: 'Tenda Dome Kapasitas 4 Orang', startOffset: -1, endOffset: 1, days: 2, price: 35000, deposit: 50000, status: RentalModel.statusActive),
-      build(id: 'rent_102', renter: 'Sinta', phone: '6281200000102', gearId: 'gear_003', gearTitle: 'Carrier 60L Eiger', startOffset: -2, endOffset: 0, days: 2, price: 25000, deposit: 30000, status: RentalModel.statusActive),
-      build(id: 'rent_103', renter: 'Dani', phone: '6281200000103', gearId: 'gear_004', gearTitle: 'Kompor Portable + Nesting', startOffset: -5, endOffset: -2, days: 3, price: 15000, deposit: 25000, status: RentalModel.statusActive),
-      build(id: 'rent_90', renter: 'Alya', phone: '6281200000090', gearId: 'gear_001', gearTitle: 'Tenda Dome Kapasitas 4 Orang', startOffset: -20, endOffset: -18, days: 2, price: 35000, deposit: 50000, status: RentalModel.statusReturned),
-      build(id: 'rent_91', renter: 'Bayu', phone: '6281200000091', gearId: 'gear_001', gearTitle: 'Tenda Dome Kapasitas 4 Orang', startOffset: -22, endOffset: -20, days: 2, price: 35000, deposit: 50000, status: RentalModel.statusReturned),
-      build(id: 'rent_92', renter: 'Citra', phone: '6281200000092', gearId: 'gear_002', gearTitle: 'Tenda Ultralight 2 Orang', startOffset: -24, endOffset: -22, days: 2, price: 28000, deposit: 40000, status: RentalModel.statusReturned),
-      build(id: 'rent_93', renter: 'Eko', phone: '6281200000093', gearId: 'gear_003', gearTitle: 'Carrier 60L Eiger', startOffset: -26, endOffset: -24, days: 2, price: 25000, deposit: 30000, status: RentalModel.statusReturned),
-      build(id: 'rent_94', renter: 'Fira', phone: '6281200000094', gearId: 'gear_003', gearTitle: 'Carrier 60L Eiger', startOffset: -28, endOffset: -26, days: 2, price: 25000, deposit: 30000, status: RentalModel.statusReturned),
-      build(id: 'rent_95', renter: 'Gita', phone: '6281200000095', gearId: 'gear_004', gearTitle: 'Kompor Portable + Nesting', startOffset: -30, endOffset: -28, days: 2, price: 15000, deposit: 25000, status: RentalModel.statusReturned),
-      build(id: 'rent_96', renter: 'Hadi', phone: '6281200000096', gearId: 'gear_004', gearTitle: 'Kompor Portable + Nesting', startOffset: -32, endOffset: -30, days: 2, price: 15000, deposit: 25000, status: RentalModel.statusReturned),
+      build(
+        id: 'rent_101',
+        renter: 'Rama',
+        phone: '6281200000101',
+        gearId: 'gear_001',
+        gearTitle: 'Tenda Dome Kapasitas 4 Orang',
+        startOffset: -1,
+        endOffset: 1,
+        days: 2,
+        price: 35000,
+        deposit: 50000,
+        status: RentalModel.statusActive,
+      ),
+      build(
+        id: 'rent_102',
+        renter: 'Sinta',
+        phone: '6281200000102',
+        gearId: 'gear_003',
+        gearTitle: 'Carrier 60L Eiger',
+        startOffset: -2,
+        endOffset: 0,
+        days: 2,
+        price: 25000,
+        deposit: 30000,
+        status: RentalModel.statusActive,
+      ),
+      build(
+        id: 'rent_103',
+        renter: 'Dani',
+        phone: '6281200000103',
+        gearId: 'gear_004',
+        gearTitle: 'Kompor Portable + Nesting',
+        startOffset: -5,
+        endOffset: -2,
+        days: 3,
+        price: 15000,
+        deposit: 25000,
+        status: RentalModel.statusActive,
+      ),
+      build(
+        id: 'rent_90',
+        renter: 'Alya',
+        phone: '6281200000090',
+        gearId: 'gear_001',
+        gearTitle: 'Tenda Dome Kapasitas 4 Orang',
+        startOffset: -20,
+        endOffset: -18,
+        days: 2,
+        price: 35000,
+        deposit: 50000,
+        status: RentalModel.statusReturned,
+      ),
+      build(
+        id: 'rent_91',
+        renter: 'Bayu',
+        phone: '6281200000091',
+        gearId: 'gear_001',
+        gearTitle: 'Tenda Dome Kapasitas 4 Orang',
+        startOffset: -22,
+        endOffset: -20,
+        days: 2,
+        price: 35000,
+        deposit: 50000,
+        status: RentalModel.statusReturned,
+      ),
+      build(
+        id: 'rent_92',
+        renter: 'Citra',
+        phone: '6281200000092',
+        gearId: 'gear_002',
+        gearTitle: 'Tenda Ultralight 2 Orang',
+        startOffset: -24,
+        endOffset: -22,
+        days: 2,
+        price: 28000,
+        deposit: 40000,
+        status: RentalModel.statusReturned,
+      ),
+      build(
+        id: 'rent_93',
+        renter: 'Eko',
+        phone: '6281200000093',
+        gearId: 'gear_003',
+        gearTitle: 'Carrier 60L Eiger',
+        startOffset: -26,
+        endOffset: -24,
+        days: 2,
+        price: 25000,
+        deposit: 30000,
+        status: RentalModel.statusReturned,
+      ),
+      build(
+        id: 'rent_94',
+        renter: 'Fira',
+        phone: '6281200000094',
+        gearId: 'gear_003',
+        gearTitle: 'Carrier 60L Eiger',
+        startOffset: -28,
+        endOffset: -26,
+        days: 2,
+        price: 25000,
+        deposit: 30000,
+        status: RentalModel.statusReturned,
+      ),
+      build(
+        id: 'rent_95',
+        renter: 'Gita',
+        phone: '6281200000095',
+        gearId: 'gear_004',
+        gearTitle: 'Kompor Portable + Nesting',
+        startOffset: -30,
+        endOffset: -28,
+        days: 2,
+        price: 15000,
+        deposit: 25000,
+        status: RentalModel.statusReturned,
+      ),
+      build(
+        id: 'rent_96',
+        renter: 'Hadi',
+        phone: '6281200000096',
+        gearId: 'gear_004',
+        gearTitle: 'Kompor Portable + Nesting',
+        startOffset: -32,
+        endOffset: -30,
+        days: 2,
+        price: 15000,
+        deposit: 25000,
+        status: RentalModel.statusReturned,
+      ),
     ];
   }
 }

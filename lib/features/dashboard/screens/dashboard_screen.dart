@@ -20,13 +20,14 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenCatalog;
 
   void _toast(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _openRent(BuildContext context) async {
     final bool? paid = await showRentSheet(context);
     if (paid == true && context.mounted) {
-      _toast(context, 'Pembayaran QRIS berhasil · stok -1');
+      _toast(context, 'Pembayaran QRIS berhasil · stok diperbarui');
     }
   }
 
@@ -213,7 +214,11 @@ class _HeroCard extends StatelessWidget {
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(Icons.cabin_outlined, size: 15, color: AppColors.primaryTeal),
+              Icon(
+                Icons.cabin_outlined,
+                size: 15,
+                color: AppColors.primaryTeal,
+              ),
               SizedBox(width: 6),
               Text(
                 'Lihat katalog',
@@ -494,4 +499,3 @@ class _QuickAction extends StatelessWidget {
     );
   }
 }
-

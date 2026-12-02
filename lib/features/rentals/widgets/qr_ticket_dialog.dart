@@ -105,9 +105,12 @@ class _QrTicketDialog extends StatelessWidget {
             const SizedBox(height: 6),
             _TicketRow(label: 'Barang', value: rental.gearTitle),
             const SizedBox(height: 6),
+            _TicketRow(label: 'Jumlah', value: '${rental.quantity} unit'),
+            const SizedBox(height: 6),
             _TicketRow(
               label: 'Periode',
-              value: '${DateHelpers.formatShortDate(rental.startDate)} – '
+              value:
+                  '${DateHelpers.formatShortDate(rental.startDate)} – '
                   '${DateHelpers.formatShortDate(rental.endDate)}',
             ),
             const SizedBox(height: 6),

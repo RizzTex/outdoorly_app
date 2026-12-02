@@ -18,6 +18,7 @@ RentalModel buildRental() {
     pricePerDay: 35000,
     totalPrice: 120000,
     depositFee: 50000,
+    quantity: 2,
     status: RentalModel.statusActive,
   );
 }
@@ -32,8 +33,9 @@ void main() {
       expect(decoded['orderId'], 'OUT-20261201-8X9A');
       expect(decoded['renter'], 'Rama');
       expect(decoded['gear'], 'Tenda Dome Kapasitas 4 Orang');
+      expect(decoded['quantity'], '2');
       expect(decoded['status'], 'active');
-      expect(decoded.keys.length, 4);
+      expect(decoded.keys.length, 5);
     });
 
     test('toMap mirrors the encoded JSON', () {
@@ -44,6 +46,7 @@ void main() {
         'orderId': rental.id,
         'renter': rental.renterName,
         'gear': rental.gearTitle,
+        'quantity': '${rental.quantity}',
         'status': rental.status,
       });
       expect(QrTicketPayload.encode(rental), jsonEncode(map));

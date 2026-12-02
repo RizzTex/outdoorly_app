@@ -6,7 +6,10 @@ import 'package:outdoorly_app/core/providers/user_role_provider.dart';
 import 'package:outdoorly_app/features/rentals/models/rental_model.dart';
 import 'package:outdoorly_app/features/rentals/widgets/rental_card.dart';
 
-RentalModel buildRental({String status = RentalModel.statusActive}) {
+RentalModel buildRental({
+  String status = RentalModel.statusActive,
+  int quantity = 1,
+}) {
   final DateTime now = DateTime.now();
   return RentalModel(
     id: 'OUT-20261201-8X9A',
@@ -21,6 +24,7 @@ RentalModel buildRental({String status = RentalModel.statusActive}) {
     totalPrice: 120000,
     depositFee: 50000,
     status: status,
+    quantity: quantity,
   );
 }
 
@@ -150,5 +154,27 @@ void main() {
 
     expect(find.text('Terima & Periksa Alat'), findsOneWidget);
     expect(find.text('Kembalikan alat'), findsNothing);
+  });
+
+  testWidgets('multi-unit rental shows the unit count next to the duration',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      buildCard(
+        role: UserRoleProvider(),
+        rental: buildRental(quantity: 2),
+      ),
+    );
+
+    expect(find.text('2 unit · 2 hari'), findsOneWidget);
+  });
+
+  testWidgets('single-unit rental keeps the compact duration label',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      buildCard(role: UserRoleProvider(), rental: buildRental()),
+    );
+
+    expect(find.text('2 hari'), findsOneWidget);
+    expect(find.textContaining('unit ·'), findsNothing);
   });
 }

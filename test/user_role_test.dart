@@ -86,6 +86,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Katalog alat'), findsOneWidget);
       expect(find.text('Stok baru'), findsNothing);
+      // Customer CTA on the gear cards.
+      expect(find.text('+ Sewa'), findsWidgets);
+      expect(find.text('Edit'), findsNothing);
     });
 
     testWidgets('profile sheet switches the role live, without restart', (
@@ -119,6 +122,9 @@ void main() {
       await tester.tap(find.text('Katalog'));
       await tester.pumpAndSettle();
       expect(find.text('Stok baru'), findsOneWidget);
+      // Vendor CTA replaces the rent button on every gear card.
+      expect(find.text('Edit'), findsWidgets);
+      expect(find.text('+ Sewa'), findsNothing);
     });
 
     testWidgets('Sewaan & Pengingat headers have no redundant add buttons', (

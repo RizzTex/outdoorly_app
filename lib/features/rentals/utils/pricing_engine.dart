@@ -3,25 +3,33 @@ class RentalPricing {
   const RentalPricing({
     required this.subtotal,
     required this.discountAmount,
-    required this.depositFee,
+    required this.depositPerUnit,
+    required this.depositTotal,
     required this.total,
     required this.discountRate,
+    required this.quantity,
   });
 
-  /// `pricePerDay × durationDays`
+  /// `pricePerDay × quantity × durationDays` (before the bundle discount).
   final double subtotal;
 
   /// `subtotal × discountRate`
   final double discountAmount;
 
-  /// Refundable deposit, never discounted.
-  final double depositFee;
+  /// Refundable deposit for **one** unit, as configured in the catalog.
+  final double depositPerUnit;
 
-  /// `subtotal - discountAmount + depositFee`
+  /// `depositPerUnit × quantity` — the deposit is never discounted.
+  final double depositTotal;
+
+  /// `subtotal - discountAmount + depositTotal`
   final double total;
 
   /// `0.0` or `0.10`
   final double discountRate;
+
+  /// Units rented in this order (always ≥ 1).
+  final int quantity;
 
   bool get hasDiscount => discountAmount > 0;
 }
@@ -42,10 +50,13 @@ class PricingEngine {
     required double pricePerDay,
     required int durationDays,
     required double depositFee,
+    int quantity = 1,
     int distinctCategories = 1,
   }) {
     final int days = durationDays < 1 ? 1 : durationDays;
-    final double subtotal = _round(pricePerDay * days);
+    final int units = quantity < 1 ? 1 : quantity;
+    final double depositPerUnit = depositFee < 0 ? 0 : depositFee;
+    final double subtotal = _round(pricePerDay * units * days);
     // TODO(multi-item): orders currently hold a single gear, so
     // `distinctCategories` is always 1. The parameter is kept so the
     // "2+ kategori" rule works once multi-item carts land.
@@ -53,13 +64,16 @@ class PricingEngine {
         days >= bundleMinDays || distinctCategories >= bundleMinCategories;
     final double rate = qualifies ? bundleDiscountRate : 0.0;
     final double discount = _round(subtotal * rate);
+    final double depositTotal = _round(depositPerUnit * units);
 
     return RentalPricing(
       subtotal: subtotal,
       discountAmount: discount,
-      depositFee: depositFee,
-      total: _round(subtotal - discount + depositFee),
+      depositPerUnit: depositPerUnit,
+      depositTotal: depositTotal,
+      total: _round(subtotal - discount + depositTotal),
       discountRate: rate,
+      quantity: units,
     );
   }
 

@@ -20,6 +20,9 @@ class HiveService {
   /// layout. The two are byte-incompatible (index 3 changed from `DateTime` to
   /// `String gearId`), so v1 data is dropped and reseeded instead of migrated
   /// field by field.
+  ///
+  /// Field 17 (`quantity`) was appended later and is read as `?? 1` when
+  /// missing, so multi-unit support did **not** need a version bump.
   static const int rentalSchemaVersion = 2;
 
   Box<GearModel>? _gearsBox;

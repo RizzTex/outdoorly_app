@@ -1,7 +1,9 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // This file matches the byte format produced by `hive_generator` for RentalModel (typeId: 1).
 //
-// Indices 0–16 follow the business-spec layout. `HiveService` bumps
+// Indices 0–17 follow the business-spec layout. Index 17 (`quantity`) is an
+// append-only addition: records written before it existed fall back to `1`, so
+// no schema migration is needed. `HiveService` still bumps
 // `rental_schema_version` and reseeds boxes written with the old 11-field
 // layout; every read below stays null-tolerant as a second safety net.
 
@@ -37,13 +39,14 @@ class RentalModelAdapter extends TypeAdapter<RentalModel> {
       conditionPhotoBefore: fields[14] as String?,
       conditionPhotoAfter: fields[15] as String?,
       paymentTimestamp: fields[16] as DateTime?,
+      quantity: fields[17] as int? ?? 1,
     );
   }
 
   @override
   void write(BinaryWriter writer, RentalModel obj) {
     writer
-      ..writeByte(17)
+      ..writeByte(18)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -77,12 +80,18 @@ class RentalModelAdapter extends TypeAdapter<RentalModel> {
       ..writeByte(15)
       ..write(obj.conditionPhotoAfter)
       ..writeByte(16)
-      ..write(obj.paymentTimestamp);
+      ..write(obj.paymentTimestamp)
+      ..writeByte(17)
+      ..write(obj.quantity);
   }
 
   @override
   int get hashCode => typeId.hashCode;
 
   @override
-  bool operator ==(Object other) => identical(this, other) || other is RentalModelAdapter && runtimeType == other.runtimeType && typeId == other.typeId;
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RentalModelAdapter &&
+          runtimeType == other.runtimeType &&
+          typeId == other.typeId;
 }

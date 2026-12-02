@@ -89,8 +89,9 @@ class _QrisPaymentModalState extends State<QrisPaymentModal> {
     if (_expired || _paying) return;
 
     setState(() => _paying = true);
-    final String? error =
-        await context.read<RentalProvider>().confirmPayment(widget.draft.id);
+    final String? error = await context.read<RentalProvider>().confirmPayment(
+      widget.draft.id,
+    );
     if (!mounted) return;
     setState(() => _paying = false);
 
@@ -127,15 +128,19 @@ class _QrisPaymentModalState extends State<QrisPaymentModal> {
                 const SizedBox(height: 8),
                 _InfoRow(
                   label: 'Penyewa',
-                  value: '${order.renterName} · '
+                  value:
+                      '${order.renterName} · '
                       '${PhoneHelper.toDisplay(order.renterPhone)}',
                 ),
                 const SizedBox(height: 8),
                 _InfoRow(label: 'Barang', value: order.gearTitle),
                 const SizedBox(height: 8),
+                _InfoRow(label: 'Jumlah', value: '${order.quantity} unit'),
+                const SizedBox(height: 8),
                 _InfoRow(
                   label: 'Periode',
-                  value: '${DateHelpers.formatShortDate(order.startDate)} – '
+                  value:
+                      '${DateHelpers.formatShortDate(order.startDate)} – '
                       '${DateHelpers.formatShortDate(order.endDate)} '
                       '(${order.durationDays} hari)',
                 ),
@@ -322,8 +327,7 @@ class _CountdownChip extends StatelessWidget {
           Icon(
             expired ? Icons.timer_off_outlined : Icons.timer_outlined,
             size: 14,
-            color:
-                expired ? AppColors.tintRedText : AppColors.tintAmberText,
+            color: expired ? AppColors.tintRedText : AppColors.tintAmberText,
           ),
           const SizedBox(width: 6),
           Text(
@@ -331,8 +335,7 @@ class _CountdownChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color:
-                  expired ? AppColors.tintRedText : AppColors.tintAmberText,
+              color: expired ? AppColors.tintRedText : AppColors.tintAmberText,
             ),
           ),
         ],

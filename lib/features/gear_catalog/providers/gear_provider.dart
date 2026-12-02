@@ -106,6 +106,39 @@ class GearProvider extends ChangeNotifier {
     return null;
   }
 
+  /// Updates an existing gear in place (vendor "Edit Alat" flow).
+  /// Returns `null` on success or a user-facing error message.
+  ///
+  /// Mirrors [addGear]'s validation, except an edit may drop the stock to `0`
+  /// (sold out) — zero stock always forces `isAvailable` to `false` so the
+  /// catalog card shows "Stok Habis".
+  Future<String?> updateGear(GearModel gear) async {
+    final int index = _gears.indexWhere((GearModel g) => g.id == gear.id);
+    if (index == -1) return 'Alat tidak ditemukan';
+
+    final String name = gear.name.trim();
+    if (name.isEmpty) return 'Nama alat wajib diisi';
+    if (gear.pricePerDay <= 0) return 'Harga per hari harus lebih dari 0';
+    if (gear.stock < 0) return 'Stok tidak boleh negatif';
+
+    final GearModel updated = gear.copyWith(
+      name: name,
+      depositFee: gear.depositFee < 0 ? 0 : gear.depositFee,
+      isAvailable: gear.stock > 0 ? gear.isAvailable : false,
+    );
+
+    _gears[index] = updated;
+
+    try {
+      await _box?.put(updated.id, updated);
+    } catch (e) {
+      debugPrint('GearProvider.updateGear persist failed: $e');
+    }
+
+    notifyListeners();
+    return null;
+  }
+
   /// Applies a stock delta (e.g. -1 on rent, +1 on return). Never below zero.
   ///
   /// `isAvailable` follows the stock automatically: reaching zero marks the

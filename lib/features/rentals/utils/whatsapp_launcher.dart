@@ -20,7 +20,7 @@ class WhatsAppLauncher {
     return 'Halo Admin Outdoorly! Saya *${rental.renterName}*, '
         'ingin konfirmasi transaksi sewa:\n'
         '📌 *No. Order:* ${rental.id}\n'
-        '⛺ *Barang:* ${rental.gearTitle}\n'
+        '⛺ *Barang:* ${rental.gearTitle} (${rental.quantity} unit)\n'
         '📅 *Periode:* $start s/d $end (${rental.durationDays} Hari)\n'
         '💰 *Total Bayar (QRIS):* $total\n'
         '\n'
@@ -63,16 +63,20 @@ class WhatsAppLauncher {
     );
 
     final StringBuffer buffer = StringBuffer()
-      ..write('Halo kak *${rental.renterName}*, mengenai sewaan '
-          '*${rental.gearTitle}* (Order #${rental.id}) ')
+      ..write(
+        'Halo kak *${rental.renterName}*, mengenai sewaan '
+        '*${rental.gearTitle}* (Order #${rental.id}) ',
+      )
       ..write('yang dijadwalkan kembali *$end*.');
 
     if (fee.isLate) {
       buffer
         ..write('\n\nCatatan: waktu sewa sudah lewat ${fee.overdueDays} hari, ')
         ..write('denda ${CurrencyFormatter.formatRp(fee.lateFee)} ')
-        ..write('(${CurrencyFormatter.formatRp(rental.pricePerDay)}/hari) '
-            'dipotong dari deposit.');
+        ..write(
+          '(${CurrencyFormatter.formatRp(rental.pricePerDay)}/hari) '
+          'dipotong dari deposit.',
+        );
     }
 
     buffer.write(

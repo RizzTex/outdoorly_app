@@ -10,13 +10,22 @@ import '../../../core/widgets/sheet_shell.dart';
 import '../models/gear_model.dart';
 import '../providers/gear_provider.dart';
 
-/// Opens the "Tambah stok alat" sheet. Resolves `true` when a gear was saved.
-Future<bool?> showAddGearSheet(BuildContext context) {
-  return showAppSheet<bool>(context, const AddGearSheet());
+/// Opens the "Tambah stok alat" sheet.
+///
+/// Pass [gearToEdit] to open the pre-filled vendor edit form
+/// ("Edit Alat Katalog") instead. Resolves `true` when the gear was saved.
+Future<bool?> showAddGearSheet(
+  BuildContext context, {
+  GearModel? gearToEdit,
+}) {
+  return showAppSheet<bool>(context, AddGearSheet(gearToEdit: gearToEdit));
 }
 
 class AddGearSheet extends StatefulWidget {
-  const AddGearSheet({super.key});
+  const AddGearSheet({super.key, this.gearToEdit});
+
+  /// When set, the sheet updates this gear instead of creating a new one.
+  final GearModel? gearToEdit;
 
   @override
   State<AddGearSheet> createState() => _AddGearSheetState();
@@ -43,6 +52,32 @@ class _AddGearSheetState extends State<AddGearSheet> {
     super.dispose();
   }
 
+  /// `true` when the form edits an existing gear instead of creating one.
+  bool get _isEdit => widget.gearToEdit != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final GearModel? gear = widget.gearToEdit;
+    if (gear == null) return;
+
+    _name.text = gear.name;
+    _price.text = _formatNumber(gear.pricePerDay);
+    _deposit.text = _formatNumber(gear.depositFee);
+    _stock.text = '${gear.stock}';
+    _category = GearModel.categories.contains(gear.category)
+        ? gear.category
+        : GearModel.categories.first;
+    _available = gear.isAvailable;
+    _imagePath = gear.imagePath;
+  }
+
+  /// `35000.0` → `35000` so the pre-filled inputs stay clean.
+  static String _formatNumber(double value) {
+    if (value == value.roundToDouble()) return value.toInt().toString();
+    return value.toString();
+  }
+
   String? _numberValidator(String? value) {
     if (value == null || value.trim().isEmpty) return 'Wajib diisi';
     final double? parsed = double.tryParse(value.trim());
@@ -54,15 +89,33 @@ class _AddGearSheetState extends State<AddGearSheet> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
 
-    final String? error = await context.read<GearProvider>().addGear(
-          name: _name.text,
-          category: _category,
-          pricePerDay: double.tryParse(_price.text.trim()) ?? 0,
-          depositFee: double.tryParse(_deposit.text.trim()) ?? 0,
-          stock: int.tryParse(_stock.text.trim()) ?? 1,
-          isAvailable: _available,
-          imagePath: _imagePath,
-        );
+    final GearProvider gears = context.read<GearProvider>();
+    final GearModel? editing = widget.gearToEdit;
+    final double pricePerDay = double.tryParse(_price.text.trim()) ?? 0;
+    final double depositFee = double.tryParse(_deposit.text.trim()) ?? 0;
+    final int stock = int.tryParse(_stock.text.trim()) ?? 1;
+
+    final String? error = editing == null
+        ? await gears.addGear(
+            name: _name.text,
+            category: _category,
+            pricePerDay: pricePerDay,
+            depositFee: depositFee,
+            stock: stock,
+            isAvailable: _available,
+            imagePath: _imagePath,
+          )
+        : await gears.updateGear(
+            editing.copyWith(
+              name: _name.text,
+              category: _category,
+              pricePerDay: pricePerDay,
+              depositFee: depositFee,
+              stock: stock,
+              isAvailable: _available,
+              imagePath: _imagePath,
+            ),
+          );
 
     if (!mounted) return;
     setState(() => _saving = false);
@@ -77,8 +130,10 @@ class _AddGearSheetState extends State<AddGearSheet> {
   @override
   Widget build(BuildContext context) {
     return SheetShell(
-      title: 'Tambah stok alat',
-      subtitle: 'Data alat langsung tersedia di katalog',
+      title: _isEdit ? 'Edit Alat Katalog' : 'Tambah stok alat',
+      subtitle: _isEdit
+          ? 'Perbarui nama, kategori, harga, deposit, atau stok alat'
+          : 'Data alat langsung tersedia di katalog',
       child: Form(
         key: _formKey,
         child: Column(
@@ -145,7 +200,12 @@ class _AddGearSheetState extends State<AddGearSheet> {
                     keyboardType: TextInputType.number,
                     validator: (String? v) {
                       final int? parsed = int.tryParse(v?.trim() ?? '');
-                      if (parsed == null || parsed < 1) return 'Stok min. 1';
+                      if (parsed == null) return 'Wajib diisi';
+                      if (parsed < (_isEdit ? 0 : 1)) {
+                        return _isEdit
+                            ? 'Stok tidak boleh negatif'
+                            : 'Stok min. 1';
+                      }
                       return null;
                     },
                   ),
@@ -189,7 +249,7 @@ class _AddGearSheetState extends State<AddGearSheet> {
             ),
             const SizedBox(height: 18),
             PrimaryButton(
-              label: 'Simpan alat',
+              label: _isEdit ? 'Simpan Perubahan' : 'Simpan alat',
               isLoading: _saving,
               onPressed: _saving ? null : _save,
             ),

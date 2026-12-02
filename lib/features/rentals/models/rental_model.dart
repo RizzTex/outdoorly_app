@@ -2,7 +2,7 @@ import 'package:hive/hive.dart';
 
 part 'rental_model.g.dart';
 
-/// One rental order. Field indices follow the business-spec layout (0–16);
+/// One rental order. Field indices follow the business-spec layout (0–17);
 /// [HiveService] migrates older boxes whose layout was incompatible.
 @HiveType(typeId: 1)
 class RentalModel extends HiveObject {
@@ -24,6 +24,7 @@ class RentalModel extends HiveObject {
     this.conditionPhotoBefore,
     this.conditionPhotoAfter,
     this.paymentTimestamp,
+    this.quantity = 1,
   });
 
   /// Order ID, e.g. `OUT-20261201-8X9A`.
@@ -85,6 +86,13 @@ class RentalModel extends HiveObject {
   @HiveField(16)
   DateTime? paymentTimestamp;
 
+  /// How many units of the same gear this order covers (always ≥ 1).
+  ///
+  /// Older records written before the quantity feature simply lack this field —
+  /// the adapter falls back to `1`, so no Hive migration is required.
+  @HiveField(17)
+  int quantity;
+
   static const String statusPendingPayment = 'pending_payment';
   static const String statusActive = 'active';
   static const String statusReturned = 'returned';
@@ -97,8 +105,7 @@ class RentalModel extends HiveObject {
   bool get isReturned => status == statusReturned;
 
   /// Paid and not yet returned.
-  bool get isOpen =>
-      status != statusPendingPayment && status != statusReturned;
+  bool get isOpen => status != statusPendingPayment && status != statusReturned;
 
   /// Deposit left to hand back after deducting the late fee (never negative).
   double get depositRefund => lateFee >= depositFee ? 0 : depositFee - lateFee;
@@ -121,6 +128,7 @@ class RentalModel extends HiveObject {
     String? conditionPhotoBefore,
     String? conditionPhotoAfter,
     DateTime? paymentTimestamp,
+    int? quantity,
   }) {
     return RentalModel(
       id: id ?? this.id,
@@ -140,6 +148,7 @@ class RentalModel extends HiveObject {
       conditionPhotoBefore: conditionPhotoBefore ?? this.conditionPhotoBefore,
       conditionPhotoAfter: conditionPhotoAfter ?? this.conditionPhotoAfter,
       paymentTimestamp: paymentTimestamp ?? this.paymentTimestamp,
+      quantity: quantity ?? this.quantity,
     );
   }
 }

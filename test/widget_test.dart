@@ -124,6 +124,7 @@ void main() {
       expect(saved.paymentTimestamp, isNotNull);
       expect(saved.durationDays, 2);
       expect(saved.depositFee, gear.depositFee);
+      expect(saved.quantity, 1);
       expect(saved.conditionPhotoBefore, '/tmp/sebelum.jpg');
       // 2 days -> no bundle discount yet.
       expect(saved.discountAmount, 0);

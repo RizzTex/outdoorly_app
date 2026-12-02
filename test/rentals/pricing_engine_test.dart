@@ -67,5 +67,35 @@ void main() {
       expect(pricing.discountAmount, 3703.5);
       expect(pricing.total, 33331.5);
     });
+
+    test('quantity multiplies the rental subtotal and the deposit', () {
+      final RentalPricing pricing = PricingEngine.compute(
+        pricePerDay: 28000,
+        durationDays: 1,
+        depositFee: 40000,
+        quantity: 2,
+      );
+
+      expect(pricing.quantity, 2);
+      expect(pricing.subtotal, 56000); // 28.000 x 2 unit x 1 hari
+      expect(pricing.depositPerUnit, 40000);
+      expect(pricing.depositTotal, 80000); // 40.000 x 2 unit
+      expect(pricing.hasDiscount, isFalse);
+      expect(pricing.total, 136000);
+    });
+
+    test('the bundle discount is computed from the multi-unit subtotal', () {
+      final RentalPricing pricing = PricingEngine.compute(
+        pricePerDay: 35000,
+        durationDays: 3,
+        depositFee: 50000,
+        quantity: 2,
+      );
+
+      expect(pricing.subtotal, 210000); // 35.000 x 2 unit x 3 hari
+      expect(pricing.discountAmount, 21000);
+      expect(pricing.depositTotal, 100000);
+      expect(pricing.total, 210000 - 21000 + 100000);
+    });
   });
 }

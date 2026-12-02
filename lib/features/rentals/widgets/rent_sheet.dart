@@ -57,6 +57,10 @@ class _RentSheetState extends State<RentSheet> {
   String? _photo;
   bool _saving = false;
 
+  /// Requested unit count. Clamped against `gear.stock` on every build so an
+  /// out-of-band stock change can never leave the sheet in an invalid state.
+  int _qty = 1;
+
   @override
   void initState() {
     super.initState();
@@ -88,8 +92,13 @@ class _RentSheetState extends State<RentSheet> {
   }
 
   /// Builds the `pending_payment` order; the caller opens the QRIS modal.
-  Future<void> _continue(GearModel gear) async {
+  Future<void> _continue(GearModel gear, int quantity) async {
     if (!_formKey.currentState!.validate()) return;
+    if (quantity < 1) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Jumlah unit minimal 1')));
+      return;
+    }
     if (_start == null || _end == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Lengkapi tanggal ambil dan kembali')),
@@ -99,19 +108,21 @@ class _RentSheetState extends State<RentSheet> {
 
     setState(() => _saving = true);
     final String? error = await context.read<RentalProvider>().createOrder(
-          gear: gear,
-          renterName: _name.text,
-          renterPhone: _phone.text,
-          startDate: _start!,
-          endDate: _end!,
-          conditionPhotoBefore: _photo,
-        );
+      gear: gear,
+      renterName: _name.text,
+      renterPhone: _phone.text,
+      startDate: _start!,
+      endDate: _end!,
+      quantity: quantity,
+      conditionPhotoBefore: _photo,
+    );
 
     if (!mounted) return;
     setState(() => _saving = false);
 
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
       return;
     }
     Navigator.of(context).pop(true);
@@ -135,9 +146,7 @@ class _RentSheetState extends State<RentSheet> {
           children: <Widget>[
             const SizedBox(height: 8),
             Text(
-              isLocked
-                  ? 'Alat yang dipilih sudah tidak ada di katalog.'
-                  : 'Belum ada alat yang tersedia. Tambah stok alat terlebih dahulu.',
+              isLocked ? 'Alat yang dipilih sudah tidak ada di katalog.' : 'Belum ada alat yang tersedia. Tambah stok alat terlebih dahulu.',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: AppColors.mute),
             ),
@@ -152,11 +161,17 @@ class _RentSheetState extends State<RentSheet> {
     }
 
     final bool available = gear.isAvailable && gear.stock > 0;
+    final int maxQty = gear.stock;
+    final int qty = maxQty < 1
+        ? 0
+        : (_qty < 1 ? 1 : (_qty > maxQty ? maxQty : _qty));
+
     final int days = _days;
     final RentalPricing pricing = PricingEngine.compute(
       pricePerDay: gear.pricePerDay,
       durationDays: days,
       depositFee: gear.depositFee,
+      quantity: qty < 1 ? 1 : qty,
     );
 
     return SheetShell(
@@ -175,16 +190,43 @@ class _RentSheetState extends State<RentSheet> {
                 label: 'Alat',
                 value: gear.id,
                 items: catalog.availableGears
-                    .map((GearModel g) => DropdownMenuItem<String>(
-                          value: g.id,
-                          child: Text(
-                            '${g.name} (${CurrencyFormatter.formatRpPerDay(g.pricePerDay)})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ))
+                    .map(
+                      (GearModel g) => DropdownMenuItem<String>(
+                        value: g.id,
+                        child: Text(
+                          '${g.name} (${CurrencyFormatter.formatRpPerDay(g.pricePerDay)})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
                     .toList(growable: false),
-                onChanged: (String? value) => setState(() => _gearId = value),
+                onChanged: (String? value) => setState(() {
+                  _gearId = value;
+                  _qty = 1; // a different gear has a different stock ceiling
+                }),
               ),
+            const SizedBox(height: 14),
+            _QuantityStepper(
+              quantity: qty,
+              maxStock: maxQty,
+              onDecrement: qty <= 1
+                  ? null
+                  : () => setState(() => _qty = qty - 1),
+              onIncrement: maxQty < 1
+                  ? null
+                  : () {
+                      if (qty >= maxQty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Maksimal stok tercapai'),
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                        return;
+                      }
+                      setState(() => _qty = qty + 1);
+                    },
+            ),
             const SizedBox(height: 14),
             CustomTextField(
               label: 'Nama penyewa',
@@ -243,7 +285,8 @@ class _RentSheetState extends State<RentSheet> {
                   const SizedBox(height: 8),
                   _CalcRow(
                     label:
-                        'Sewa ${CurrencyFormatter.formatRp(gear.pricePerDay)} x $days hari',
+                        'Sewa ${CurrencyFormatter.formatRp(gear.pricePerDay)}'
+                        ' x $qty unit x $days hari',
                     value: CurrencyFormatter.formatRp(pricing.subtotal),
                   ),
                   if (pricing.hasDiscount) ...<Widget>[
@@ -262,8 +305,11 @@ class _RentSheetState extends State<RentSheet> {
                   ],
                   const SizedBox(height: 8),
                   _CalcRow(
-                    label: 'Deposit (tidak didiskon)',
-                    value: CurrencyFormatter.formatRp(pricing.depositFee),
+                    label:
+                        'Deposit '
+                        '(${CurrencyFormatter.formatRp(gear.depositFee)}'
+                        ' x $qty unit)',
+                    value: CurrencyFormatter.formatRp(pricing.depositTotal),
                   ),
                   const SizedBox(height: 10),
                   Container(height: 1, color: AppColors.line),
@@ -306,8 +352,9 @@ class _RentSheetState extends State<RentSheet> {
                   : 'Stok habis · coba alat lain',
               icon: available ? Icons.qr_code_2 : null,
               isLoading: _saving,
-              onPressed:
-                  !available || _saving ? null : () => _continue(gear),
+              onPressed: !available || qty < 1 || _saving
+                  ? null
+                  : () => _continue(gear, qty),
             ),
           ],
         ),
@@ -377,6 +424,106 @@ class _DiscountBadge extends StatelessWidget {
   }
 }
 
+/// `[-] n [+]` control for the number of units rented.
+///
+/// `−` is disabled at the minimum (1 unit) and `+` stays tappable when the
+/// counter already reached [maxStock] so the sheet can explain *why* it did not
+/// increment ("Maksimal stok tercapai").
+class _QuantityStepper extends StatelessWidget {
+  const _QuantityStepper({
+    required this.quantity,
+    required this.maxStock,
+    required this.onDecrement,
+    required this.onIncrement,
+  });
+
+  final int quantity;
+  final int maxStock;
+  final VoidCallback? onDecrement;
+
+  /// `null` disables the button (gear sold out); reaching [maxStock] must still
+  /// call it so the caller can surface the warning.
+  final VoidCallback? onIncrement;
+
+  bool get _atMax => maxStock < 1 || quantity >= maxStock;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool soldOut = maxStock < 1;
+
+    return FieldShell(
+      label: 'Jumlah unit',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    'Sisa stok: $maxStock unit',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: soldOut ? AppColors.tintRedText : AppColors.mute,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Pilih berapa unit yang disewa',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.mute),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            CircleIconButton(
+              key: const Key('rent-qty-minus'),
+              icon: Icons.remove,
+              size: 34,
+              iconSize: 16,
+              onPressed: onDecrement,
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 46,
+              height: 34,
+              child: NeumorphicInset(
+                padding: EdgeInsets.zero,
+                radius: 10,
+                child: Center(
+                  child: Text(
+                    '$quantity',
+                    key: const Key('rent-qty-value'),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: soldOut
+                          ? AppColors.tintRedText
+                          : AppColors.tintTealText,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            CircleIconButton(
+              key: const Key('rent-qty-plus'),
+              icon: Icons.add,
+              size: 34,
+              iconSize: 16,
+              iconColor: _atMax ? AppColors.mute : AppColors.primaryTeal,
+              onPressed: onIncrement,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Read-only replacement for the gear dropdown when the order was started from
 /// a catalog card: the item is fixed, only renter data + timeline can change.
 class _LockedGearField extends StatelessWidget {
@@ -430,7 +577,8 @@ class _LockedGearField extends StatelessWidget {
                         textColor: AppColors.tintTealText,
                       ),
                       StatusBadge(
-                        label: 'Deposit '
+                        label:
+                            'Deposit '
                             '${CurrencyFormatter.formatRp(gear.depositFee)}',
                         bgColor: AppColors.tintGrey,
                         textColor: AppColors.mute,
@@ -440,8 +588,9 @@ class _LockedGearField extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color:
-                              available ? AppColors.mute : AppColors.tintRedText,
+                          color: available
+                              ? AppColors.mute
+                              : AppColors.tintRedText,
                         ),
                       ),
                     ],
@@ -450,11 +599,7 @@ class _LockedGearField extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            const Icon(
-              Icons.lock_outline,
-              size: 16,
-              color: AppColors.mute,
-            ),
+            const Icon(Icons.lock_outline, size: 16, color: AppColors.mute),
           ],
         ),
       ),
