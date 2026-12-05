@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasAll([
+          'displayName',
+          'email',
+          'photoUrl',
+          'activeRole',
+          'createdAt',
+        ])
+        && request.resource.data.keys().hasOnly([
+          'displayName',
+          'email',
+          'photoUrl',
+          'activeRole',
+          'createdAt',
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.email is string
+        && (request.auth.token.email == null || request.resource.data.email == request.auth.token.email)
+        && (request.resource.data.photoUrl == null || request.resource.data.photoUrl is string)
+        && request.resource.data.activeRole in ['customer', 'vendor']
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'email',
+          'activeRole',
+          'createdAt',
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && (request.resource.data.photoUrl == null || request.resource.data.photoUrl is string);
+
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

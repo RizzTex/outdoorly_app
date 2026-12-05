@@ -91,7 +91,9 @@ void main() {
       expect(find.text('Edit'), findsNothing);
     });
 
-    testWidgets('profile sheet switches the role live, without restart', (
+    testWidgets(
+        'profile sheet shows fixed active role without switcher, and vendor '
+        'role unlocks vendor UI', (
       WidgetTester tester,
     ) async {
       final UserRoleProvider role = UserRoleProvider();
@@ -101,22 +103,24 @@ void main() {
       await tester.tap(find.byIcon(Icons.person_outline_rounded));
       await tester.pumpAndSettle();
 
-      // Profile sheet content.
+      // Profile sheet content: fixed role, no live role switcher.
       expect(find.text('Profil'), findsOneWidget);
       expect(find.text('Rama'), findsOneWidget);
       expect(find.text('Akun aktif'), findsOneWidget);
       expect(find.text('Customer Mode'), findsOneWidget);
-      expect(find.text('Vendor Mode'), findsOneWidget);
-
-      await tester.tap(find.text('Penyedia Sewaan'));
-      await tester.pumpAndSettle();
-      expect(role.isVendor, isTrue);
+      expect(find.text('Mode aplikasi'), findsNothing);
+      expect(find.text('Vendor Mode'), findsNothing);
+      expect(find.text('Keluar'), findsOneWidget);
 
       // Close through the sheet's close button (always reachable).
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
 
-      // Same widget tree, no restart: vendor actions are now on screen.
+      // Switching via provider (as AuthGate does for a vendor account)
+      // reveals vendor actions without restart.
+      role.switchRole(UserRole.vendor);
+      await tester.pumpAndSettle();
+
       expect(find.text('Tambah stok alat'), findsOneWidget);
 
       await tester.tap(find.text('Katalog'));

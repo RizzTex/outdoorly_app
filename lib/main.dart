@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,9 @@ import 'core/services/notification_service.dart';
 import 'core/utils/app_formatters.dart';
 import 'core/widgets/profile_menu_sheet.dart';
 import 'features/analytics/screens/analytics_screen.dart';
+import 'features/auth/data/repositories/auth_repository_impl.dart';
+import 'features/auth/presentation/providers/auth_provider.dart';
+import 'features/auth/presentation/widgets/auth_gate.dart';
 import 'features/dashboard/screens/dashboard_screen.dart';
 import 'features/gear_catalog/providers/gear_provider.dart';
 import 'features/gear_catalog/screens/catalog_screen.dart';
@@ -18,11 +22,22 @@ import 'features/reminders/providers/reminder_provider.dart';
 import 'features/reminders/screens/reminders_screen.dart';
 import 'features/rentals/providers/rental_provider.dart';
 import 'features/rentals/screens/rentals_screen.dart';
+import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Each step is isolated so a native failure on one device never blocks boot.
+  bool firebaseReady = false;
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    firebaseReady = true;
+  } catch (_) {
+    // Firebase stays uninitialized on unsupported platforms (e.g. Linux).
+  }
+
   try {
     await HiveService.instance.init();
   } catch (_) {
@@ -49,11 +64,13 @@ Future<void> main() async {
     // Falls back to the dependency-free date formatter.
   }
 
-  runApp(const OutdoorlyApp());
+  runApp(OutdoorlyApp(firebaseReady: firebaseReady));
 }
 
 class OutdoorlyApp extends StatelessWidget {
-  const OutdoorlyApp({super.key});
+  const OutdoorlyApp({super.key, this.firebaseReady = false});
+
+  final bool firebaseReady;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +78,11 @@ class OutdoorlyApp extends StatelessWidget {
 
     return MultiProvider(
       providers: <SingleChildWidget>[
+        ChangeNotifierProvider<AuthProvider>(
+          create: (BuildContext _) => AuthProvider(
+            repository: firebaseReady ? AuthRepositoryImpl() : null,
+          ),
+        ),
         ChangeNotifierProvider<UserRoleProvider>(
           create: (BuildContext _) => UserRoleProvider(),
         ),
@@ -83,7 +105,7 @@ class OutdoorlyApp extends StatelessWidget {
         title: 'Outdoorly',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
-        home: const AppShell(),
+        home: const AuthGate(authenticatedChild: AppShell()),
       ),
     );
   }

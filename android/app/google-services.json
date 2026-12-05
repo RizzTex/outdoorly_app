@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "601077091120",
+    "project_id": "project-dde00874-9b48-4124-8b6",
+    "storage_bucket": "project-dde00874-9b48-4124-8b6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:601077091120:android:f192793d1af4fa92d256f5",
+        "android_client_info": {
+          "package_name": "com.example.outdoorly_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCh5zSE7D1TQbq0xbjYbawUFYZN5qbLKec"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
