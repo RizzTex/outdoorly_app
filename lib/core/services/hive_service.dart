@@ -83,6 +83,20 @@ class HiveService {
     }
   }
 
+  /// Wipes legacy local Hive boxes left over from the pre-Firebase demo build.
+  Future<void> clearLegacyBoxes() async {
+    try {
+      await init();
+      await _gearsBox?.clear();
+      await _rentalsBox?.clear();
+      await _remindersBox?.clear();
+      await _metaBox?.clear();
+      await close();
+    } catch (_) {
+      // Best effort cleanup.
+    }
+  }
+
   /// Seed initial data (blueprint) only if all boxes are empty.
   Future<void> seedIfEmpty() async {
     if (!_ready) return;

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -38,17 +39,8 @@ Future<void> main() async {
     // Firebase stays uninitialized on unsupported platforms (e.g. Linux).
   }
 
-  try {
-    await HiveService.instance.init();
-  } catch (_) {
-    // In-memory fallback data is used instead.
-  }
-
-  try {
-    await HiveService.instance.seedIfEmpty();
-  } catch (_) {
-    // Seeding is best-effort.
-  }
+  // Clear any legacy local Hive dummy data so accounts only see Firestore data.
+  await HiveService.instance.clearLegacyBoxes();
 
   try {
     await NotificationService.instance.init();
@@ -74,7 +66,8 @@ class OutdoorlyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final HiveService hive = HiveService.instance;
+    final FirebaseFirestore? firestore =
+        firebaseReady ? FirebaseFirestore.instance : null;
 
     return MultiProvider(
       providers: <SingleChildWidget>[
@@ -87,15 +80,14 @@ class OutdoorlyApp extends StatelessWidget {
           create: (BuildContext _) => UserRoleProvider(),
         ),
         ChangeNotifierProvider<GearProvider>(
-          create: (BuildContext _) => GearProvider(hiveBox: hive.gearsBox),
+          create: (BuildContext _) => GearProvider(firestore: firestore),
         ),
         ChangeNotifierProvider<ReminderProvider>(
-          create: (BuildContext _) =>
-              ReminderProvider(hiveBox: hive.remindersBox),
+          create: (BuildContext _) => ReminderProvider(firestore: firestore),
         ),
         ChangeNotifierProvider<RentalProvider>(
           create: (BuildContext context) => RentalProvider(
-            hiveBox: hive.rentalsBox,
+            firestore: firestore,
             gearCatalog: context.read<GearProvider>(),
             reminders: context.read<ReminderProvider>(),
           ),

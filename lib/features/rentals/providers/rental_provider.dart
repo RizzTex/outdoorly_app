@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
@@ -21,6 +23,7 @@ import '../utils/pricing_engine.dart';
 class RentalProvider extends ChangeNotifier {
   RentalProvider({
     Box<RentalModel>? hiveBox,
+    this.firestore,
     required GearProvider gearCatalog,
     required ReminderProvider reminders,
     Random? random,
@@ -32,9 +35,14 @@ class RentalProvider extends ChangeNotifier {
   }
 
   final Box<RentalModel>? _box;
+  final FirebaseFirestore? firestore;
   final GearProvider _gearProvider;
   final ReminderProvider _reminderProvider;
   final Random _random;
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
+  String? _uid;
+  bool _isVendor = false;
 
   final List<RentalModel> _rentals = <RentalModel>[];
 
@@ -109,6 +117,10 @@ class RentalProvider extends ChangeNotifier {
   }
 
   void _load() {
+    if (firestore != null) {
+      // Production Firestore mode: rentals are streamed per authenticated account.
+      return;
+    }
     try {
       final Box<RentalModel>? box = _box;
       if (box != null) {
@@ -123,6 +135,40 @@ class RentalProvider extends ChangeNotifier {
       debugPrint('RentalProvider load failed: $e');
       if (_rentals.isEmpty) _rentals.addAll(_seedRentals());
     }
+  }
+
+  /// Subscribes to Firestore `rentals` scoped to the active account & role.
+  void syncSession({required String? uid, required bool isVendor}) {
+    if (firestore == null) return;
+    if (_uid == uid && _isVendor == isVendor) return;
+
+    _subscription?.cancel();
+    _subscription = null;
+    _uid = uid;
+    _isVendor = isVendor;
+
+    if (uid == null) {
+      _rentals.clear();
+      _draft = null;
+      notifyListeners();
+      return;
+    }
+
+    final Query<Map<String, dynamic>> query = isVendor
+        ? firestore!.collection('rentals').where('vendorId', isEqualTo: uid)
+        : firestore!.collection('rentals').where('customerId', isEqualTo: uid);
+
+    _subscription = query.snapshots().listen(
+      (QuerySnapshot<Map<String, dynamic>> snapshot) {
+        _rentals
+          ..clear()
+          ..addAll(snapshot.docs.map(RentalModel.fromFirestore));
+        notifyListeners();
+      },
+      onError: (Object e) {
+        debugPrint('RentalProvider stream error: $e');
+      },
+    );
   }
 
   /// Builds (and remembers) a `pending_payment` order.
@@ -195,6 +241,8 @@ class RentalProvider extends ChangeNotifier {
       status: RentalModel.statusPendingPayment,
       conditionPhotoBefore: conditionPhotoBefore,
       quantity: quantity,
+      customerId: _uid ?? '',
+      vendorId: latest.vendorId,
     );
 
     _draft = order;
@@ -314,11 +362,28 @@ class RentalProvider extends ChangeNotifier {
   }
 
   Future<void> _persist(RentalModel rental) async {
+    if (firestore != null) {
+      try {
+        await firestore!
+            .collection('rentals')
+            .doc(rental.id)
+            .set(rental.toMap());
+      } catch (e) {
+        debugPrint('RentalProvider Firestore persist failed: $e');
+      }
+      return;
+    }
     try {
       await _box?.put(rental.id, rental);
     } catch (e) {
       debugPrint('RentalProvider persist failed: $e');
     }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 
   static int _durationDays(DateTime start, DateTime end) {

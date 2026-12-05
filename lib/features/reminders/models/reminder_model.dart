@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:hive/hive.dart';
 
 part 'reminder_model.g.dart';
@@ -41,5 +42,34 @@ class ReminderModel extends HiveObject {
       repeatType: repeatType ?? this.repeatType,
       isActive: isActive ?? this.isActive,
     );
+  }
+
+  factory ReminderModel.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final Map<String, dynamic> data = doc.data() ?? <String, dynamic>{};
+    final dynamic rawDue = data['dueDate'];
+    final DateTime dueDate = rawDue is Timestamp
+        ? rawDue.toDate()
+        : (rawDue is DateTime ? rawDue : DateTime.now());
+    final int? parsedId = int.tryParse(doc.id);
+
+    return ReminderModel(
+      id: parsedId ?? ((data['id'] as num?)?.toInt() ?? 0),
+      title: (data['title'] as String?) ?? '',
+      dueDate: dueDate,
+      repeatType: (data['repeatType'] as String?) ?? 'none',
+      isActive: (data['isActive'] as bool?) ?? true,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'id': id,
+      'title': title,
+      'dueDate': Timestamp.fromDate(dueDate),
+      'repeatType': repeatType,
+      'isActive': isActive,
+    };
   }
 }

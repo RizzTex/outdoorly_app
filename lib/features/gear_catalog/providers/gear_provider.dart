@@ -1,17 +1,29 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
 import '../models/gear_model.dart';
 
-/// Owns the gear catalog. Works with or without Hive (falls back to an
-/// in-memory seed list when the box is unavailable).
+/// Owns the gear catalog.
+///
+/// In production (`firestore != null`), streams gears from Cloud Firestore
+/// scoped by session (`vendorId == uid` for vendors, full catalog for customers)
+/// with no local dummy seeding. In tests (`firestore == null`), falls back to
+/// Hive or an in-memory seed list.
 class GearProvider extends ChangeNotifier {
-  GearProvider({Box<GearModel>? hiveBox}) : _box = hiveBox {
+  GearProvider({Box<GearModel>? hiveBox, this.firestore}) : _box = hiveBox {
     _load();
   }
 
   final Box<GearModel>? _box;
+  final FirebaseFirestore? firestore;
   final List<GearModel> _gears = <GearModel>[];
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
+  String? _uid;
+  bool _isVendor = false;
 
   bool _loaded = false;
   bool get isLoaded => _loaded;
@@ -50,6 +62,11 @@ class GearProvider extends ChangeNotifier {
       byTitle(title)?.category ?? 'Lainnya';
 
   void _load() {
+    if (firestore != null) {
+      // Production Firestore mode: wait for authenticated session, never seed dummy data.
+      _loaded = true;
+      return;
+    }
     try {
       final Box<GearModel>? box = _box;
       if (box != null) {
@@ -68,6 +85,40 @@ class GearProvider extends ChangeNotifier {
       }
       _loaded = true;
     }
+  }
+
+  /// Subscribes to Firestore `gears` for the active user session.
+  /// Clears all local state when [uid] is `null`.
+  void syncSession({required String? uid, required bool isVendor}) {
+    if (firestore == null) return;
+    if (_uid == uid && _isVendor == isVendor) return;
+
+    _subscription?.cancel();
+    _subscription = null;
+    _uid = uid;
+    _isVendor = isVendor;
+
+    if (uid == null) {
+      _gears.clear();
+      notifyListeners();
+      return;
+    }
+
+    final Query<Map<String, dynamic>> query = isVendor
+        ? firestore!.collection('gears').where('vendorId', isEqualTo: uid)
+        : firestore!.collection('gears');
+
+    _subscription = query.snapshots().listen(
+      (QuerySnapshot<Map<String, dynamic>> snapshot) {
+        _gears
+          ..clear()
+          ..addAll(snapshot.docs.map(GearModel.fromFirestore));
+        notifyListeners();
+      },
+      onError: (Object e) {
+        debugPrint('GearProvider stream error: $e');
+      },
+    );
   }
 
   /// Adds a gear. Returns `null` on success or a user-facing error message.
@@ -93,7 +144,22 @@ class GearProvider extends ChangeNotifier {
       stock: stock,
       imagePath: imagePath,
       isAvailable: isAvailable,
+      vendorId: _uid ?? '',
     );
+
+    if (firestore != null) {
+      try {
+        await firestore!.collection('gears').doc(gear.id).set(gear.toMap());
+      } catch (e) {
+        debugPrint('GearProvider.addGear Firestore failed: $e');
+        return 'Gagal menyimpan alat ke database';
+      }
+      if (_gears.every((GearModel g) => g.id != gear.id)) {
+        _gears.insert(0, gear);
+        notifyListeners();
+      }
+      return null;
+    }
 
     try {
       await _box?.put(gear.id, gear);
@@ -129,6 +195,20 @@ class GearProvider extends ChangeNotifier {
 
     _gears[index] = updated;
 
+    if (firestore != null) {
+      try {
+        await firestore!
+            .collection('gears')
+            .doc(updated.id)
+            .set(updated.toMap());
+      } catch (e) {
+        debugPrint('GearProvider.updateGear Firestore failed: $e');
+        return 'Gagal memperbarui alat di database';
+      }
+      notifyListeners();
+      return null;
+    }
+
     try {
       await _box?.put(updated.id, updated);
     } catch (e) {
@@ -158,6 +238,21 @@ class GearProvider extends ChangeNotifier {
         _gears[index].copyWith(stock: next, isAvailable: available);
     _gears[index] = updated;
 
+    if (firestore != null) {
+      try {
+        await firestore!.collection('gears').doc(updated.id).update(
+          <String, dynamic>{
+            'stock': next,
+            'isAvailable': available,
+          },
+        );
+      } catch (e) {
+        debugPrint('GearProvider.adjustStock Firestore failed: $e');
+      }
+      notifyListeners();
+      return;
+    }
+
     try {
       await _box?.put(updated.id, updated);
     } catch (e) {
@@ -165,6 +260,12 @@ class GearProvider extends ChangeNotifier {
     }
 
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 
   /// Replaces the whole catalog (used by Hive sync / tests).

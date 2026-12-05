@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/config/app_colors.dart';
 import '../../../../core/providers/user_role_provider.dart';
+import '../../../gear_catalog/providers/gear_provider.dart';
+import '../../../reminders/providers/reminder_provider.dart';
+import '../../../rentals/providers/rental_provider.dart';
 import '../../domain/entities/user_entity.dart';
 import '../providers/auth_provider.dart';
 import '../screens/login_screen.dart';
@@ -23,25 +26,56 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   String? _lastSyncedUid;
+  String? _lastSyncedRole;
 
   void _syncRoleIfNeeded(UserEntity user) {
-    if (_lastSyncedUid == user.uid) return;
+    if (_lastSyncedUid == user.uid && _lastSyncedRole == user.activeRole) {
+      return;
+    }
     _lastSyncedUid = user.uid;
+    _lastSyncedRole = user.activeRole;
     final UserRole targetRole =
         user.isVendor ? UserRole.vendor : UserRole.customer;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<UserRoleProvider>().switchRole(targetRole);
+      _maybeRead<GearProvider>(context)?.syncSession(
+        uid: user.uid,
+        isVendor: user.isVendor,
+      );
+      _maybeRead<ReminderProvider>(context)?.syncSession(uid: user.uid);
+      _maybeRead<RentalProvider>(context)?.syncSession(
+        uid: user.uid,
+        isVendor: user.isVendor,
+      );
     });
   }
 
   void _resetRoleIfNeeded() {
     if (_lastSyncedUid == null) return;
     _lastSyncedUid = null;
+    _lastSyncedRole = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<UserRoleProvider>().switchRole(UserRole.customer);
+      _maybeRead<GearProvider>(context)?.syncSession(
+        uid: null,
+        isVendor: false,
+      );
+      _maybeRead<ReminderProvider>(context)?.syncSession(uid: null);
+      _maybeRead<RentalProvider>(context)?.syncSession(
+        uid: null,
+        isVendor: false,
+      );
     });
+  }
+
+  T? _maybeRead<T>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } on ProviderNotFoundException {
+      return null;
+    }
   }
 
   @override

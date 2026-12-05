@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
@@ -6,12 +9,17 @@ import '../models/reminder_model.dart';
 
 /// Return reminders + their local notification scheduling.
 class ReminderProvider extends ChangeNotifier {
-  ReminderProvider({Box<ReminderModel>? hiveBox}) : _box = hiveBox {
+  ReminderProvider({Box<ReminderModel>? hiveBox, this.firestore})
+      : _box = hiveBox {
     _load();
   }
 
   final Box<ReminderModel>? _box;
+  final FirebaseFirestore? firestore;
   final List<ReminderModel> _reminders = <ReminderModel>[];
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
+  String? _uid;
 
   /// Sorted by nearest due date (blueprint `sortedReminders`).
   List<ReminderModel> get reminders {
@@ -26,6 +34,10 @@ class ReminderProvider extends ChangeNotifier {
   bool get isEmpty => _reminders.isEmpty;
 
   void _load() {
+    if (firestore != null) {
+      // Production Firestore mode: reminders are scoped per user, no dummy seeds.
+      return;
+    }
     try {
       final Box<ReminderModel>? box = _box;
       if (box != null) {
@@ -42,6 +54,39 @@ class ReminderProvider extends ChangeNotifier {
         _reminders.addAll(_seedReminders());
       }
     }
+  }
+
+  /// Subscribes to `users/{uid}/reminders` in Firestore.
+  void syncSession({required String? uid}) {
+    if (firestore == null) return;
+    if (_uid == uid) return;
+
+    _subscription?.cancel();
+    _subscription = null;
+    _uid = uid;
+
+    if (uid == null) {
+      _reminders.clear();
+      notifyListeners();
+      return;
+    }
+
+    _subscription = firestore!
+        .collection('users')
+        .doc(uid)
+        .collection('reminders')
+        .snapshots()
+        .listen(
+      (QuerySnapshot<Map<String, dynamic>> snapshot) {
+        _reminders
+          ..clear()
+          ..addAll(snapshot.docs.map(ReminderModel.fromFirestore));
+        notifyListeners();
+      },
+      onError: (Object e) {
+        debugPrint('ReminderProvider stream error: $e');
+      },
+    );
   }
 
   /// Blueprint fallback when Hive is unavailable.
@@ -120,10 +165,23 @@ class ReminderProvider extends ChangeNotifier {
 
   Future<void> deleteReminder(ReminderModel reminder) async {
     _reminders.removeWhere((ReminderModel r) => r.id == reminder.id);
-    try {
-      await _box?.delete(reminder.id);
-    } catch (e) {
-      debugPrint('ReminderProvider.deleteReminder persist failed: $e');
+    if (firestore != null && _uid != null) {
+      try {
+        await firestore!
+            .collection('users')
+            .doc(_uid)
+            .collection('reminders')
+            .doc(reminder.id.toString())
+            .delete();
+      } catch (e) {
+        debugPrint('ReminderProvider.deleteReminder Firestore failed: $e');
+      }
+    } else {
+      try {
+        await _box?.delete(reminder.id);
+      } catch (e) {
+        debugPrint('ReminderProvider.deleteReminder persist failed: $e');
+      }
     }
     await NotificationService.instance.cancelReminder(reminder.id);
     notifyListeners();
@@ -176,10 +234,30 @@ class ReminderProvider extends ChangeNotifier {
       _reminders.indexWhere((ReminderModel r) => r.id == id);
 
   Future<void> _persist(ReminderModel reminder) async {
+    if (firestore != null) {
+      if (_uid == null) return;
+      try {
+        await firestore!
+            .collection('users')
+            .doc(_uid)
+            .collection('reminders')
+            .doc(reminder.id.toString())
+            .set(reminder.toMap());
+      } catch (e) {
+        debugPrint('ReminderProvider Firestore persist failed: $e');
+      }
+      return;
+    }
     try {
       await _box?.put(reminder.id, reminder);
     } catch (e) {
       debugPrint('ReminderProvider persist failed: $e');
     }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 }

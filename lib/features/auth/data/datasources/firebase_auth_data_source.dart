@@ -14,6 +14,7 @@ class FirebaseAuthDataSource {
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
+  final Map<String, String> _pendingRegistrationRoles = <String, String>{};
 
   CollectionReference<Map<String, dynamic>> get _usersCollection =>
       _firestore.collection('users');
@@ -28,7 +29,10 @@ class FirebaseAuthDataSource {
   UserModel? get currentUser {
     final User? user = _auth.currentUser;
     if (user == null) return null;
-    return UserModel.fromFirebaseUser(user);
+    final String emailKey = (user.email ?? '').trim().toLowerCase();
+    final String fallbackRole =
+        _pendingRegistrationRoles[emailKey] ?? 'customer';
+    return UserModel.fromFirebaseUser(user, activeRole: fallbackRole);
   }
 
   Future<UserModel> signIn({
@@ -59,12 +63,14 @@ class FirebaseAuthDataSource {
     required String password,
     String activeRole = 'customer',
   }) async {
-    try {
-      final String cleanName = name.trim();
-      final String cleanEmail = email.trim();
-      final String normalizedRole =
-          activeRole == 'vendor' ? 'vendor' : 'customer';
+    final String cleanName = name.trim();
+    final String cleanEmail = email.trim();
+    final String normalizedRole =
+        activeRole == 'vendor' ? 'vendor' : 'customer';
+    final String emailKey = cleanEmail.toLowerCase();
+    _pendingRegistrationRoles[emailKey] = normalizedRole;
 
+    try {
       final UserCredential credential =
           await _auth.createUserWithEmailAndPassword(
         email: cleanEmail,
@@ -114,6 +120,8 @@ class FirebaseAuthDataSource {
         code: e.code,
         message: 'Gagal menyimpan profil ke Firestore (${e.code}).',
       );
+    } finally {
+      _pendingRegistrationRoles.remove(emailKey);
     }
   }
 
@@ -143,6 +151,9 @@ class FirebaseAuthDataSource {
     } catch (_) {
       // Fall back to FirebaseAuth profile if Firestore is temporarily unreachable.
     }
-    return UserModel.fromFirebaseUser(user);
+    final String emailKey = (user.email ?? '').trim().toLowerCase();
+    final String fallbackRole =
+        _pendingRegistrationRoles[emailKey] ?? 'customer';
+    return UserModel.fromFirebaseUser(user, activeRole: fallbackRole);
   }
 }

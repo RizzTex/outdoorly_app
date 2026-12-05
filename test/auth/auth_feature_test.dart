@@ -264,5 +264,52 @@ void main() {
       expect(authProvider.user?.activeRole, 'vendor');
       repo.dispose();
     });
+
+    testWidgets(
+        'AuthGate updates UserRoleProvider if activeRole changes for same uid',
+        (WidgetTester tester) async {
+      final _FakeAuthRepository repo = _FakeAuthRepository();
+      final AuthProvider authProvider = AuthProvider(repository: repo);
+      final UserRoleProvider roleProvider = UserRoleProvider();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: <SingleChildWidget>[
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<UserRoleProvider>.value(value: roleProvider),
+          ],
+          child: const MaterialApp(
+            home: AuthGate(
+              authenticatedChild: Scaffold(body: Text('Main Shell')),
+            ),
+          ),
+        ),
+      );
+
+      // Simulate authStateChanges emitting fallback customer first, then vendor.
+      repo.emitUser(
+        const UserEntity(
+          uid: 'u-race',
+          displayName: 'Vendor User',
+          email: 'vendor@example.com',
+          activeRole: 'customer',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(roleProvider.isCustomer, isTrue);
+
+      repo.emitUser(
+        const UserEntity(
+          uid: 'u-race',
+          displayName: 'Vendor User',
+          email: 'vendor@example.com',
+          activeRole: 'vendor',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(roleProvider.isVendor, isTrue);
+
+      repo.dispose();
+    });
   });
 }

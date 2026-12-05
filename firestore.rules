@@ -47,6 +47,48 @@ service cloud.firestore {
         && (request.resource.data.photoUrl == null || request.resource.data.photoUrl is string);
 
       allow delete: if false;
+
+      match /reminders/{reminderId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    match /gears/{gearId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.vendorId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && (
+          resource.data.vendorId == request.auth.uid
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'stock',
+            'isAvailable',
+          ])
+        );
+
+      allow delete: if isSignedIn()
+        && resource.data.vendorId == request.auth.uid;
+    }
+
+    match /rentals/{rentalId} {
+      allow read: if isSignedIn()
+        && (
+          resource.data.customerId == request.auth.uid
+          || resource.data.vendorId == request.auth.uid
+        );
+
+      allow create: if isSignedIn()
+        && request.resource.data.customerId == request.auth.uid;
+
+      allow update: if isSignedIn()
+        && (
+          resource.data.customerId == request.auth.uid
+          || resource.data.vendorId == request.auth.uid
+        );
+
+      allow delete: if false;
     }
 
     match /{document=**} {

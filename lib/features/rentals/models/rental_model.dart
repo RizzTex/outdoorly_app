@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:hive/hive.dart';
 
 part 'rental_model.g.dart';
@@ -25,6 +26,8 @@ class RentalModel extends HiveObject {
     this.conditionPhotoAfter,
     this.paymentTimestamp,
     this.quantity = 1,
+    this.customerId = '',
+    this.vendorId = '',
   });
 
   /// Order ID, e.g. `OUT-20261201-8X9A`.
@@ -93,6 +96,12 @@ class RentalModel extends HiveObject {
   @HiveField(17)
   int quantity;
 
+  /// UID of the customer who placed this rental.
+  String customerId;
+
+  /// UID of the vendor who owns the rented gear.
+  String vendorId;
+
   static const String statusPendingPayment = 'pending_payment';
   static const String statusActive = 'active';
   static const String statusReturned = 'returned';
@@ -129,6 +138,8 @@ class RentalModel extends HiveObject {
     String? conditionPhotoAfter,
     DateTime? paymentTimestamp,
     int? quantity,
+    String? customerId,
+    String? vendorId,
   }) {
     return RentalModel(
       id: id ?? this.id,
@@ -149,6 +160,68 @@ class RentalModel extends HiveObject {
       conditionPhotoAfter: conditionPhotoAfter ?? this.conditionPhotoAfter,
       paymentTimestamp: paymentTimestamp ?? this.paymentTimestamp,
       quantity: quantity ?? this.quantity,
+      customerId: customerId ?? this.customerId,
+      vendorId: vendorId ?? this.vendorId,
     );
+  }
+
+  factory RentalModel.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final Map<String, dynamic> data = doc.data() ?? <String, dynamic>{};
+    return RentalModel(
+      id: doc.id,
+      renterName: (data['renterName'] as String?) ?? '',
+      renterPhone: (data['renterPhone'] as String?) ?? '',
+      gearId: (data['gearId'] as String?) ?? '',
+      gearTitle: (data['gearTitle'] as String?) ?? '',
+      startDate: _parseDate(data['startDate']) ?? DateTime.now(),
+      endDate: _parseDate(data['endDate']) ?? DateTime.now(),
+      durationDays: ((data['durationDays'] as num?) ?? 1).toInt(),
+      pricePerDay: ((data['pricePerDay'] as num?) ?? 0).toDouble(),
+      totalPrice: ((data['totalPrice'] as num?) ?? 0).toDouble(),
+      depositFee: ((data['depositFee'] as num?) ?? 0).toDouble(),
+      discountAmount: ((data['discountAmount'] as num?) ?? 0).toDouble(),
+      lateFee: ((data['lateFee'] as num?) ?? 0).toDouble(),
+      status: (data['status'] as String?) ?? statusPendingPayment,
+      conditionPhotoBefore: data['conditionPhotoBefore'] as String?,
+      conditionPhotoAfter: data['conditionPhotoAfter'] as String?,
+      paymentTimestamp: _parseDate(data['paymentTimestamp']),
+      quantity: ((data['quantity'] as num?) ?? 1).toInt(),
+      customerId: (data['customerId'] as String?) ?? '',
+      vendorId: (data['vendorId'] as String?) ?? '',
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'renterName': renterName,
+      'renterPhone': renterPhone,
+      'gearId': gearId,
+      'gearTitle': gearTitle,
+      'startDate': Timestamp.fromDate(startDate),
+      'endDate': Timestamp.fromDate(endDate),
+      'durationDays': durationDays,
+      'pricePerDay': pricePerDay,
+      'totalPrice': totalPrice,
+      'depositFee': depositFee,
+      'discountAmount': discountAmount,
+      'lateFee': lateFee,
+      'status': status,
+      'conditionPhotoBefore': conditionPhotoBefore,
+      'conditionPhotoAfter': conditionPhotoAfter,
+      'paymentTimestamp': paymentTimestamp != null
+          ? Timestamp.fromDate(paymentTimestamp!)
+          : null,
+      'quantity': quantity,
+      'customerId': customerId,
+      'vendorId': vendorId,
+    };
+  }
+
+  static DateTime? _parseDate(dynamic raw) {
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    return null;
   }
 }
