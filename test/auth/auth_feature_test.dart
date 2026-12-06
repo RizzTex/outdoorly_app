@@ -16,6 +16,10 @@ import 'package:outdoorly_app/features/auth/domain/repositories/auth_repository.
 import 'package:outdoorly_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:outdoorly_app/features/auth/presentation/screens/register_screen.dart';
 import 'package:outdoorly_app/features/auth/presentation/widgets/auth_gate.dart';
+import 'package:outdoorly_app/features/gear_catalog/providers/gear_provider.dart';
+import 'package:outdoorly_app/features/reminders/providers/reminder_provider.dart';
+import 'package:outdoorly_app/features/rentals/providers/rental_provider.dart';
+import 'package:outdoorly_app/main.dart';
 
 class _FakeAuthRepository implements AuthRepository {
   final StreamController<UserEntity?> _controller =
@@ -132,22 +136,36 @@ void main() {
   });
 
   group('AuthGate & Profile sign-out', () {
-    testWidgets('routes between LoginScreen and main shell on authStateChanges',
-        (WidgetTester tester) async {
+    testWidgets(
+        'AuthGate allows guest browsing on launch and switches header to '
+        'profile after Sign In', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       final _FakeAuthRepository repo = _FakeAuthRepository();
       final AuthProvider authProvider = AuthProvider(repository: repo);
       final UserRoleProvider roleProvider = UserRoleProvider();
+      final GearProvider gearProvider = GearProvider();
+      final ReminderProvider reminderProvider = ReminderProvider();
+      final RentalProvider rentalProvider = RentalProvider(
+        gearCatalog: gearProvider,
+        reminders: reminderProvider,
+      );
 
       await tester.pumpWidget(
         MultiProvider(
           providers: <SingleChildWidget>[
             ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
             ChangeNotifierProvider<UserRoleProvider>.value(value: roleProvider),
+            ChangeNotifierProvider<GearProvider>.value(value: gearProvider),
+            ChangeNotifierProvider<ReminderProvider>.value(
+              value: reminderProvider,
+            ),
+            ChangeNotifierProvider<RentalProvider>.value(value: rentalProvider),
           ],
           child: const MaterialApp(
-            home: AuthGate(
-              authenticatedChild: Scaffold(body: Text('Main Shell')),
-            ),
+            home: AuthGate(authenticatedChild: AppShell()),
           ),
         ),
       );
@@ -155,26 +173,40 @@ void main() {
       repo.emitUser(null);
       await tester.pumpAndSettle();
 
-      expect(find.text('Selamat datang kembali'), findsOneWidget);
-      expect(find.text('Main Shell'), findsNothing);
+      // Guest lands on the main shell with a Sign In button on the top right.
+      expect(find.text('Sign In'), findsOneWidget);
+      expect(find.byIcon(Icons.person_outline_rounded), findsNothing);
 
-      repo.emitUser(
-        const UserEntity(
-          uid: 'u1',
-          displayName: 'Rama',
-          email: 'rama@example.com',
-          activeRole: 'customer',
-        ),
+      // Guest can browse Katalog and tapping + Sewa prompts to sign in first.
+      await tester.tap(find.text('Katalog'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('+ Sewa').first);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Masuk terlebih dahulu untuk melakukan aksi ini.'),
+        findsOneWidget,
       );
+
+      // Tapping Masuk navigates to LoginScreen.
+      await tester.tap(find.text('Masuk'));
       await tester.pumpAndSettle();
-
-      expect(find.text('Main Shell'), findsOneWidget);
-      expect(find.text('Selamat datang kembali'), findsNothing);
-
-      await authProvider.signOut();
-      await tester.pumpAndSettle();
-
       expect(find.text('Selamat datang kembali'), findsOneWidget);
+
+      // Signing in returns to AppShell with the profile icon.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'nama@email.com'),
+        'rama@example.com',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Masukkan password'),
+        'secret123',
+      );
+      await tester.ensureVisible(find.text('Masuk'));
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sign In'), findsNothing);
+      expect(find.byIcon(Icons.person_outline_rounded), findsOneWidget);
       repo.dispose();
     });
 

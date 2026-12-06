@@ -15,6 +15,7 @@ import 'core/widgets/profile_menu_sheet.dart';
 import 'features/analytics/screens/analytics_screen.dart';
 import 'features/auth/data/repositories/auth_repository_impl.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
+import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/auth/presentation/widgets/auth_gate.dart';
 import 'features/dashboard/screens/dashboard_screen.dart';
 import 'features/gear_catalog/providers/gear_provider.dart';
@@ -207,28 +208,34 @@ class _BrandHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                'Outdoorly',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                  height: 1.1,
-                  color: AppColors.ink,
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'Outdoorly',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    height: 1.1,
+                    color: AppColors.ink,
+                  ),
                 ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Explore more, own less.',
-                style: TextStyle(fontSize: 12, color: AppColors.mute),
-              ),
-            ],
+                SizedBox(height: 2),
+                Text(
+                  'Explore more, own less.',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: AppColors.mute),
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           const _ProfileButton(),
         ],
       ),
@@ -245,6 +252,53 @@ class _ProfileButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AuthProvider? auth = context.watch<AuthProvider?>();
+    if (auth != null && !auth.isAuthenticated) {
+      return Semantics(
+        button: true,
+        label: 'Sign In',
+        child: GestureDetector(
+          onTap: () {
+            auth.clearError();
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+            );
+          },
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              gradient: AppColors.emeraldGradient,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: AppColors.primaryTeal.withValues(alpha: 0.4),
+                  offset: const Offset(0, 6),
+                  blurRadius: 12,
+                  spreadRadius: -4,
+                ),
+              ],
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.login_rounded, size: 17, color: Colors.white),
+                SizedBox(width: 6),
+                Text(
+                  'Sign In',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final bool isVendor = context.watch<UserRoleProvider>().isVendor;
 
     return Semantics(

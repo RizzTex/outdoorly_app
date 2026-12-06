@@ -32,10 +32,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    await context.read<AuthProvider>().signIn(
+    final bool ok = await context.read<AuthProvider>().signIn(
           email: _emailController.text,
           password: _passwordController.text,
         );
+    if (ok && mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   void _openRegister() {
@@ -67,6 +70,21 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  if (Navigator.of(context).canPop()) ...<Widget>[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: CircleIconButton(
+                        icon: Icons.arrow_back_rounded,
+                        onPressed: auth.isLoading
+                            ? null
+                            : () {
+                                auth.clearError();
+                                Navigator.of(context).pop(false);
+                              },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   const AuthBrandHeader(
                     title: 'Selamat datang kembali',
                     subtitle: 'Masuk untuk menyewa perlengkapan atau mengelola '

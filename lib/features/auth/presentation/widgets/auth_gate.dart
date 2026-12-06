@@ -8,10 +8,10 @@ import '../../../reminders/providers/reminder_provider.dart';
 import '../../../rentals/providers/rental_provider.dart';
 import '../../domain/entities/user_entity.dart';
 import '../providers/auth_provider.dart';
-import '../screens/login_screen.dart';
 
-/// Listens to [AuthProvider] (`authStateChanges`) and routes between
-/// [LoginScreen] and the authenticated [authenticatedChild] shell.
+/// Listens to [AuthProvider] (`authStateChanges`) and keeps role & Firestore
+/// data providers synced for both guest browsing (`user == null`) and
+/// authenticated users (`user != null`), without blocking app launch.
 class AuthGate extends StatefulWidget {
   const AuthGate({
     super.key,
@@ -25,47 +25,36 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
+  bool _hasSynced = false;
   String? _lastSyncedUid;
   String? _lastSyncedRole;
 
-  void _syncRoleIfNeeded(UserEntity user) {
-    if (_lastSyncedUid == user.uid && _lastSyncedRole == user.activeRole) {
+  void _syncSessionIfNeeded(UserEntity? user) {
+    final String? uid = user?.uid;
+    final String role = user?.activeRole ?? 'customer';
+    if (_hasSynced && _lastSyncedUid == uid && _lastSyncedRole == role) {
       return;
     }
-    _lastSyncedUid = user.uid;
-    _lastSyncedRole = user.activeRole;
+
+    _hasSynced = true;
+    _lastSyncedUid = uid;
+    _lastSyncedRole = role;
+
+    final bool isVendor = user?.isVendor ?? false;
     final UserRole targetRole =
-        user.isVendor ? UserRole.vendor : UserRole.customer;
+        isVendor ? UserRole.vendor : UserRole.customer;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<UserRoleProvider>().switchRole(targetRole);
       _maybeRead<GearProvider>(context)?.syncSession(
-        uid: user.uid,
-        isVendor: user.isVendor,
+        uid: uid,
+        isVendor: isVendor,
       );
-      _maybeRead<ReminderProvider>(context)?.syncSession(uid: user.uid);
+      _maybeRead<ReminderProvider>(context)?.syncSession(uid: uid);
       _maybeRead<RentalProvider>(context)?.syncSession(
-        uid: user.uid,
-        isVendor: user.isVendor,
-      );
-    });
-  }
-
-  void _resetRoleIfNeeded() {
-    if (_lastSyncedUid == null) return;
-    _lastSyncedUid = null;
-    _lastSyncedRole = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.read<UserRoleProvider>().switchRole(UserRole.customer);
-      _maybeRead<GearProvider>(context)?.syncSession(
-        uid: null,
-        isVendor: false,
-      );
-      _maybeRead<ReminderProvider>(context)?.syncSession(uid: null);
-      _maybeRead<RentalProvider>(context)?.syncSession(
-        uid: null,
-        isVendor: false,
+        uid: uid,
+        isVendor: isVendor,
       );
     });
   }
@@ -86,13 +75,7 @@ class _AuthGateState extends State<AuthGate> {
       return const _AuthLoadingScreen();
     }
 
-    final UserEntity? user = auth.user;
-    if (user == null) {
-      _resetRoleIfNeeded();
-      return const LoginScreen();
-    }
-
-    _syncRoleIfNeeded(user);
+    _syncSessionIfNeeded(auth.user);
     return widget.authenticatedChild;
   }
 }

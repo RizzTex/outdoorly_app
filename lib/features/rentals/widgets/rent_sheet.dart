@@ -9,6 +9,8 @@ import '../../../core/widgets/neumorphic_card.dart';
 import '../../../core/widgets/photo_picker.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/sheet_shell.dart';
+import '../../auth/presentation/providers/auth_provider.dart';
+import '../../auth/presentation/screens/login_screen.dart';
 import '../../gear_catalog/models/gear_model.dart';
 import '../../gear_catalog/providers/gear_provider.dart';
 import '../models/rental_model.dart';
@@ -18,7 +20,74 @@ import 'qris_payment_modal.dart';
 
 /// Opens the order form, then the simulated QRIS payment sheet.
 /// Resolves `true` only when the payment was confirmed.
+///
+/// If an [AuthProvider] is present and the user is not signed in yet, prompts
+/// them to sign in first before opening the order form.
 Future<bool?> showRentSheet(BuildContext context, {String? gearId}) async {
+  AuthProvider? auth;
+  try {
+    auth = context.read<AuthProvider>();
+  } on ProviderNotFoundException {
+    auth = null;
+  }
+
+  if (auth != null && !auth.isAuthenticated) {
+    final bool? wantSignIn = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: const Text(
+            'Masuk terlebih dahulu',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          content: const Text(
+            'Masuk terlebih dahulu untuk melakukan aksi ini.',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.4,
+              color: AppColors.mute,
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(
+                'Batal',
+                style: TextStyle(color: AppColors.mute),
+              ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryTeal,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Masuk'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (wantSignIn != true || !context.mounted) return false;
+    auth.clearError();
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(builder: (_) => const LoginScreen()),
+    );
+    if (!context.mounted || !auth.isAuthenticated) return false;
+    if (auth.user?.isVendor ?? false) return false;
+  }
+
   final bool? ready = await showAppSheet<bool>(
     context,
     RentSheet(preselectedGearId: gearId),

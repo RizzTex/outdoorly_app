@@ -22,6 +22,7 @@ class GearProvider extends ChangeNotifier {
   final List<GearModel> _gears = <GearModel>[];
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _subscription;
+  bool _hasSynced = false;
   String? _uid;
   bool _isVendor = false;
 
@@ -88,23 +89,19 @@ class GearProvider extends ChangeNotifier {
   }
 
   /// Subscribes to Firestore `gears` for the active user session.
-  /// Clears all local state when [uid] is `null`.
+  /// Guests (`uid == null`) and customers browse the public catalog; vendors
+  /// see and manage only their own gears (`vendorId == uid`).
   void syncSession({required String? uid, required bool isVendor}) {
     if (firestore == null) return;
-    if (_uid == uid && _isVendor == isVendor) return;
+    if (_hasSynced && _uid == uid && _isVendor == isVendor) return;
 
     _subscription?.cancel();
     _subscription = null;
+    _hasSynced = true;
     _uid = uid;
     _isVendor = isVendor;
 
-    if (uid == null) {
-      _gears.clear();
-      notifyListeners();
-      return;
-    }
-
-    final Query<Map<String, dynamic>> query = isVendor
+    final Query<Map<String, dynamic>> query = (isVendor && uid != null)
         ? firestore!.collection('gears').where('vendorId', isEqualTo: uid)
         : firestore!.collection('gears');
 
