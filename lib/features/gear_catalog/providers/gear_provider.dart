@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
+import '../../../core/services/file_storage_service.dart';
 import '../models/gear_model.dart';
 
 /// Owns the gear catalog.
@@ -132,6 +133,16 @@ class GearProvider extends ChangeNotifier {
     if (pricePerDay <= 0) return 'Harga per hari harus lebih dari 0';
     if (stock < 1) return 'Stok minimal 1';
 
+    String? persistedImage = imagePath;
+    if (firestore != null && imagePath != null && imagePath.isNotEmpty) {
+      try {
+        persistedImage =
+            await FileStorageService.instance.encodeForDatabase(imagePath);
+      } on FormatException catch (e) {
+        return e.message;
+      }
+    }
+
     final GearModel gear = GearModel(
       id: 'gear_${DateTime.now().millisecondsSinceEpoch}',
       name: name.trim(),
@@ -139,7 +150,7 @@ class GearProvider extends ChangeNotifier {
       pricePerDay: pricePerDay,
       depositFee: depositFee < 0 ? 0 : depositFee,
       stock: stock,
-      imagePath: imagePath,
+      imagePath: persistedImage,
       isAvailable: isAvailable,
       vendorId: _uid ?? '',
     );
@@ -184,13 +195,24 @@ class GearProvider extends ChangeNotifier {
     if (gear.pricePerDay <= 0) return 'Harga per hari harus lebih dari 0';
     if (gear.stock < 0) return 'Stok tidak boleh negatif';
 
+    String? persistedImage = gear.imagePath;
+    if (firestore != null &&
+        persistedImage != null &&
+        persistedImage.isNotEmpty) {
+      try {
+        persistedImage = await FileStorageService.instance
+            .encodeForDatabase(persistedImage);
+      } on FormatException catch (e) {
+        return e.message;
+      }
+    }
+
     final GearModel updated = gear.copyWith(
       name: name,
       depositFee: gear.depositFee < 0 ? 0 : gear.depositFee,
+      imagePath: persistedImage,
       isAvailable: gear.stock > 0 ? gear.isAvailable : false,
     );
-
-    _gears[index] = updated;
 
     if (firestore != null) {
       try {
@@ -202,9 +224,12 @@ class GearProvider extends ChangeNotifier {
         debugPrint('GearProvider.updateGear Firestore failed: $e');
         return 'Gagal memperbarui alat di database';
       }
+      _gears[index] = updated;
       notifyListeners();
       return null;
     }
+
+    _gears[index] = updated;
 
     try {
       await _box?.put(updated.id, updated);

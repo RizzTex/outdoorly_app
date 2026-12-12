@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../app/config/app_colors.dart';
 import '../services/file_storage_service.dart';
+import 'stored_image.dart';
 
 /// Dashed-style photo drop zone (tap to open the gallery).
 ///
@@ -38,8 +37,26 @@ class PhotoPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final File? file = FileStorageService.instance.fileIfExists(path);
-    final bool hasImage = file != null;
+    final bool hasImage = FileStorageService.instance.hasImage(path);
+    final Widget emptyState = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        const Icon(
+          Icons.photo_camera_outlined,
+          size: 26,
+          color: AppColors.mute,
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            emptyLabel,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: AppColors.mute),
+          ),
+        ),
+      ],
+    );
 
     return GestureDetector(
       onTap: _pick,
@@ -61,7 +78,7 @@ class PhotoPicker extends StatelessWidget {
             ? Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  Image.file(file, fit: BoxFit.cover),
+                  StoredImage(source: path, fallback: emptyState),
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: Container(
@@ -81,25 +98,7 @@ class PhotoPicker extends StatelessWidget {
                   ),
                 ],
               )
-            : Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  const Icon(
-                    Icons.photo_camera_outlined,
-                    size: 26,
-                    color: AppColors.mute,
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      emptyLabel,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, color: AppColors.mute),
-                    ),
-                  ),
-                ],
-              ),
+            : emptyState,
       ),
     );
   }

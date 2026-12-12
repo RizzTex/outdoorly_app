@@ -1,14 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/config/app_colors.dart';
 import '../../../core/providers/user_role_provider.dart';
-import '../../../core/services/file_storage_service.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/neumorphic_card.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/stored_image.dart';
 import '../models/gear_model.dart';
 
 /// Gear card in the 2-column catalog grid, role aware.
@@ -35,8 +33,6 @@ class GearCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isVendor = context.watch<UserRoleProvider>().isVendor;
-    final File? image =
-        FileStorageService.instance.fileIfExists(gear.imagePath);
     final bool available = gear.isAvailable && gear.stock > 0;
 
     return NeumorphicCard(
@@ -51,15 +47,16 @@ class GearCard extends StatelessWidget {
               height: 84,
               width: double.infinity,
               color: AppColors.background,
-              child: image != null
-                  ? Image.file(image, fit: BoxFit.cover)
-                  : Center(
-                      child: Icon(
-                        categoryIcon(gear.category),
-                        size: 30,
-                        color: AppColors.primaryTeal,
-                      ),
-                    ),
+              child: StoredImage(
+                source: gear.imagePath,
+                fallback: Center(
+                  child: Icon(
+                    categoryIcon(gear.category),
+                    size: 30,
+                    color: AppColors.primaryTeal,
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),

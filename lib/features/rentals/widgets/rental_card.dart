@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +9,7 @@ import '../../../core/utils/date_helpers.dart';
 import '../../../core/utils/phone_helper.dart';
 import '../../../core/widgets/neumorphic_card.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/stored_image.dart';
 import '../models/rental_model.dart';
 
 /// Rental transaction card, role aware.
@@ -48,12 +47,10 @@ class RentalCard extends StatelessWidget {
     );
     final RentalStatusInfo info = DateHelpers.statusInfo(status);
     final bool isReturned = rental.isReturned;
-    final File? before = FileStorageService.instance.fileIfExists(
-      rental.conditionPhotoBefore,
-    );
-    final File? after = FileStorageService.instance.fileIfExists(
-      rental.conditionPhotoAfter,
-    );
+    final bool hasBefore =
+        FileStorageService.instance.hasImage(rental.conditionPhotoBefore);
+    final bool hasAfter =
+        FileStorageService.instance.hasImage(rental.conditionPhotoAfter);
 
     return NeumorphicCard(
       child: Column(
@@ -161,13 +158,21 @@ class RentalCard extends StatelessWidget {
               ),
             ),
           ],
-          if (before != null || after != null) ...<Widget>[
+          if (hasBefore || hasAfter) ...<Widget>[
             const SizedBox(height: 12),
             Row(
               children: <Widget>[
-                if (before != null) _PhotoThumb(file: before, label: 'Sebelum'),
-                if (before != null && after != null) const SizedBox(width: 12),
-                if (after != null) _PhotoThumb(file: after, label: 'Sesudah'),
+                if (hasBefore)
+                  _PhotoThumb(
+                    source: rental.conditionPhotoBefore!,
+                    label: 'Sebelum',
+                  ),
+                if (hasBefore && hasAfter) const SizedBox(width: 12),
+                if (hasAfter)
+                  _PhotoThumb(
+                    source: rental.conditionPhotoAfter!,
+                    label: 'Sesudah',
+                  ),
               ],
             ),
           ],
@@ -217,9 +222,9 @@ class RentalCard extends StatelessWidget {
 
 /// 64×64 condition photo with caption.
 class _PhotoThumb extends StatelessWidget {
-  const _PhotoThumb({required this.file, required this.label});
+  const _PhotoThumb({required this.source, required this.label});
 
-  final File file;
+  final String source;
   final String label;
 
   @override
@@ -229,7 +234,21 @@ class _PhotoThumb extends StatelessWidget {
       children: <Widget>[
         ClipRRect(
           borderRadius: BorderRadius.circular(14),
-          child: Image.file(file, width: 64, height: 64, fit: BoxFit.cover),
+          child: StoredImage(
+            source: source,
+            width: 64,
+            height: 64,
+            fallback: Container(
+              width: 64,
+              height: 64,
+              color: AppColors.background,
+              child: const Icon(
+                Icons.broken_image_outlined,
+                size: 20,
+                color: AppColors.mute,
+              ),
+            ),
+          ),
         ),
         const SizedBox(height: 4),
         Text(

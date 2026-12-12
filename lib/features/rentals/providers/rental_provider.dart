@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
+import '../../../core/services/file_storage_service.dart';
 import '../../../core/utils/date_helpers.dart';
 import '../../../core/utils/phone_helper.dart';
 import '../../gear_catalog/models/gear_model.dart';
@@ -222,6 +223,18 @@ class RentalProvider extends ChangeNotifier {
       quantity: quantity,
     );
 
+    String? persistedBeforePhoto = conditionPhotoBefore;
+    if (firestore != null &&
+        persistedBeforePhoto != null &&
+        persistedBeforePhoto.isNotEmpty) {
+      try {
+        persistedBeforePhoto = await FileStorageService.instance
+            .encodeForDatabase(persistedBeforePhoto, maxBytes: 300000);
+      } on FormatException catch (e) {
+        return e.message;
+      }
+    }
+
     final RentalModel order = RentalModel(
       id: _nextOrderId(),
       renterName: name,
@@ -239,7 +252,7 @@ class RentalProvider extends ChangeNotifier {
       discountAmount: pricing.discountAmount,
       lateFee: 0,
       status: RentalModel.statusPendingPayment,
-      conditionPhotoBefore: conditionPhotoBefore,
+      conditionPhotoBefore: persistedBeforePhoto,
       quantity: quantity,
       customerId: _uid ?? '',
       vendorId: latest.vendorId,
@@ -278,7 +291,13 @@ class RentalProvider extends ChangeNotifier {
     _rentals.insert(0, order);
     _draft = null;
 
-    await _persist(order);
+    final String? persistError = await _persist(order);
+    if (persistError != null) {
+      _rentals.removeWhere((RentalModel r) => r.id == order.id);
+      _draft = pending;
+      notifyListeners();
+      return persistError;
+    }
     await _gearProvider.adjustStock(gear, -order.quantity);
     await _reminderProvider.addReminderForRental(
       rentalId: order.id,
@@ -323,14 +342,30 @@ class RentalProvider extends ChangeNotifier {
       returnedAt: returnedAt,
     );
 
+    String persistedAfterPhoto = conditionPhotoAfter;
+    if (firestore != null && conditionPhotoAfter.isNotEmpty) {
+      try {
+        persistedAfterPhoto = (await FileStorageService.instance
+                .encodeForDatabase(conditionPhotoAfter, maxBytes: 300000)) ??
+            conditionPhotoAfter;
+      } on FormatException {
+        persistedAfterPhoto = conditionPhotoAfter;
+      }
+    }
+
     final RentalModel updated = current.copyWith(
       status: RentalModel.statusReturned,
-      conditionPhotoAfter: conditionPhotoAfter,
+      conditionPhotoAfter: persistedAfterPhoto,
       lateFee: fee.lateFee,
     );
     _rentals[index] = updated;
 
-    await _persist(updated);
+    final String? persistError = await _persist(updated);
+    if (persistError != null) {
+      _rentals[index] = current;
+      notifyListeners();
+      return null;
+    }
     if (gear != null) {
       // Hand back every unit of this order, not just one.
       final int units = updated.quantity < 1 ? 1 : updated.quantity;
@@ -361,23 +396,25 @@ class RentalProvider extends ChangeNotifier {
     return OrderIdGenerator.generate(random: _random, existingIds: existing);
   }
 
-  Future<void> _persist(RentalModel rental) async {
+  Future<String?> _persist(RentalModel rental) async {
     if (firestore != null) {
       try {
         await firestore!
             .collection('rentals')
             .doc(rental.id)
             .set(rental.toMap());
+        return null;
       } catch (e) {
         debugPrint('RentalProvider Firestore persist failed: $e');
+        return 'Gagal menyimpan transaksi ke database';
       }
-      return;
     }
     try {
       await _box?.put(rental.id, rental);
     } catch (e) {
       debugPrint('RentalProvider persist failed: $e');
     }
+    return null;
   }
 
   @override

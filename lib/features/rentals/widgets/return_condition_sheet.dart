@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +9,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_helpers.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/sheet_shell.dart';
+import '../../../core/widgets/stored_image.dart';
 import '../../gear_catalog/models/gear_model.dart';
 import '../../gear_catalog/providers/gear_provider.dart';
 import '../models/rental_model.dart';
@@ -91,6 +90,14 @@ class _ReturnConditionSheetState extends State<ReturnConditionSheet> {
 
     if (!mounted) return;
     setState(() => _saving = false);
+    if (fee == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal menyimpan pengembalian ke database'),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop(fee);
   }
 
@@ -102,10 +109,6 @@ class _ReturnConditionSheetState extends State<ReturnConditionSheet> {
       start: rental.startDate,
       end: rental.endDate,
     );
-    final File? beforePhoto = FileStorageService.instance
-        .fileIfExists(rental.conditionPhotoBefore);
-    final File? afterPhoto =
-        FileStorageService.instance.fileIfExists(_photo);
     final LateFeeResult fee = LateFeeCalculator.compute(
       endDate: rental.endDate,
       pricePerDay: _pricePerDay,
@@ -141,7 +144,7 @@ class _ReturnConditionSheetState extends State<ReturnConditionSheet> {
               Expanded(
                 child: _PhotoBox(
                   label: 'Kondisi saat diambil',
-                  file: beforePhoto,
+                  source: rental.conditionPhotoBefore,
                   emptyLabel: 'Belum ada foto',
                 ),
               ),
@@ -149,7 +152,7 @@ class _ReturnConditionSheetState extends State<ReturnConditionSheet> {
               Expanded(
                 child: _PhotoBox(
                   label: 'Kondisi saat kembali',
-                  file: afterPhoto,
+                  source: _photo,
                   emptyLabel: 'Ambil foto',
                   onTap: () => _pick(ImageSource.camera),
                 ),
@@ -208,13 +211,13 @@ class _ReturnConditionSheetState extends State<ReturnConditionSheet> {
 class _PhotoBox extends StatelessWidget {
   const _PhotoBox({
     required this.label,
-    required this.file,
+    required this.source,
     required this.emptyLabel,
     this.onTap,
   });
 
   final String label;
-  final File? file;
+  final String? source;
   final String emptyLabel;
   final VoidCallback? onTap;
 
@@ -246,29 +249,30 @@ class _PhotoBox extends StatelessWidget {
               ],
             ),
             clipBehavior: Clip.antiAlias,
-            child: file != null
-                ? Image.file(file!, fit: BoxFit.cover)
-                : Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        const Icon(
-                          Icons.photo_camera_outlined,
-                          size: 20,
-                          color: AppColors.mute,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          emptyLabel,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            color: AppColors.mute,
-                          ),
-                        ),
-                      ],
+            child: StoredImage(
+              source: source,
+              fallback: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Icon(
+                      Icons.photo_camera_outlined,
+                      size: 20,
+                      color: AppColors.mute,
                     ),
-                  ),
+                    const SizedBox(height: 4),
+                    Text(
+                      emptyLabel,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.mute,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ],
